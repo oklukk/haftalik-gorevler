@@ -1,4 +1,5 @@
 import { parseDate } from './dates.js';
+import { normalizeTaskText, withTrailingBulletSpace } from './storage.js';
 
 // sessionStorage is isolated per tab and never changes the durable task key.
 export function createDraftJournal(storage, basePath) {
@@ -41,10 +42,11 @@ export function createDraftJournal(storage, basePath) {
 }
 
 export function draftRecovery(draft, tasks) {
-  if (draft.kind === 'add' && !draft.text.trim()) return null;
+  const text = normalizeTaskText(draft.text);
+  if (draft.kind === 'add' && !text) return null;
   const task = tasks.find(task => task.id === draft.id);
   // A crash between the atomic task write and journal removal cannot duplicate it.
-  if (task && task.text === draft.text.trim()) return null;
+  if (task && withTrailingBulletSpace(task.text) === text) return null;
   const unchanged = draft.kind === 'edit' && task &&
     ['id', 'date', 'text', 'completed'].every(field => task[field] === draft.base[field]);
   return { kind: unchanged ? 'edit' : 'add', conflict: draft.review === true || (!unchanged && (!!task || draft.kind === 'edit')), reuseId: draft.kind === 'add' && !task };

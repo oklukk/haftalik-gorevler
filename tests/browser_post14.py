@@ -104,6 +104,8 @@ def text_context(browser,url,mobile):
         field=open_form(kind);field.fill('Başlık\n• eski\nNormal')
         field.press('ArrowUp');field.press('End');expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
         field.press('Enter');expect(field).to_have_value('Başlık\n• eski\n• \nNormal')
+        field.press('Backspace');expect(field).to_have_value('Başlık\n• eski\n\nNormal')
+        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','false')
         field.press('Backspace');expect(field).to_have_value('Başlık\n• eski\nNormal')
         expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
         field.press('ControlOrMeta+End');expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','false')

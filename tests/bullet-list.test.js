@@ -62,15 +62,18 @@ test('Tek Enter tek madde oluşturur, satır ortasını böler ve seçimi deği�
   }
 });
 
-test('Boş son madde Backspace, Delete, Enter veya butonla fazlalık bırakmadan kapanır', () => {
+test('Boş son madde Backspace, Delete, Enter veya butonla satırı koruyarak kapanır', () => {
   for (const action of ['deleteContentBackward','deleteContentForward','insertLineBreak','button']) {
     const {input,click,pressed}=session('Başlık\n• Süt\n• ');
     if(action==='deleteContentForward')input.setSelectionRange(input.value.length-2);
     if(action==='button')click();else input.edit(action);
-    assert.equal(input.value,'Başlık\n• Süt',action);assert(pressed());
+    assert.equal(input.value,'Başlık\n• Süt\n',action);assert(!pressed());
+    assert.equal(input.selectionStart,input.value.length);
+    click();assert.equal(input.value,'Başlık\n• Süt\n• ');assert(pressed());
+    click();input.edit('deleteContentBackward');assert.equal(input.value,'Başlık\n• Süt');assert(pressed());
     input.edit('insertLineBreak');assert.equal(input.value,'Başlık\n• Süt\n• ');
   }
-  const {input}=session('• \nSon');input.setSelectionRange(2);input.edit('deleteContentBackward');assert.equal(input.value,'Son');
+  const {input}=session('• \nSon');input.setSelectionRange(2);input.edit('deleteContentBackward');assert.equal(input.value,'\nSon');
 });
 
 test('Dolu maddede işareti kaldırmak yalnız o satırı etkiler; başka maddeli satıra dönünce liste yeniden algılanır', () => {
@@ -78,7 +81,41 @@ test('Dolu maddede işareti kaldırmak yalnız o satırı etkiler; başka maddel
   click();assert.equal(input.value,'• Süt\nEkmek');assert(!pressed());
   input.setSelectionRange(5);input.fire('select');assert(pressed());
   input.edit('insertLineBreak');assert.equal(input.value,'• Süt\n• \nEkmek');
-  click();assert(pressed());assert.equal(input.value,'• Süt\nEkmek');
+  click();assert(!pressed());assert.equal(input.value,'• Süt\n\nEkmek');
+  input.setSelectionRange(5);input.fire('select');assert(pressed());
+});
+
+test('İlk/orta/son boş madde ve normal komşular: yalnız işaret kalkar, imleç satır başında kalır',()=>{
+ for(const [text,start] of [['• ',0],['• \n• Son',0],['Önce\n• \nSon',5],['• Önce\n• \n• Son',7],['Önce\n• ',5],['• Önce\n• ',7]]){
+  for(const action of ['deleteContentBackward','deleteContentForward','insertLineBreak','insertParagraph','button']){
+   const {input,click,pressed}=session(text);input.setSelectionRange(start+(action==='deleteContentForward'?0:2));
+   if(action==='button')click();else input.edit(action);
+   assert.equal(input.value,text.slice(0,start)+text.slice(start+2),`${action}: ${text}`);
+   assert.equal(input.selectionStart,start);assert.equal(input.selectionEnd,start);assert(!pressed());
+  }
+ }
+});
+
+test('Yumuşak klavyenin iptal edilemeyen boş madde olayları da satırı korur; kesilen işaret satırları birleştirmez',()=>{
+ for(const type of ['deleteContentBackward','deleteContentForward','insertLineBreak','insertParagraph']){
+  const {input,pressed}=session('• Önce\n• \nSon');input.setSelectionRange(type==='deleteContentForward'?7:9);
+  input.edit(type,'',{cancelable:false});assert.equal(input.value,'• Önce\n\nSon',type);
+  assert.equal(input.selectionStart,7);assert(!pressed());
+ }
+ const {input,pressed}=session('• Önce\n• \nSon');input.setSelectionRange(7,9);input.edit('deleteByCut');
+ assert.equal(input.value,'• Önce\n\nSon');assert(!pressed());
+});
+
+test('Boş maddeye IME veya yapıştırma girişi mevcut metni kendiliğinden silmez',()=>{
+ const {input,pressed}=session('Önce\n• ');input.fire('compositionstart');
+ input.edit('insertLineBreak','',{isComposing:true,cancelable:false});
+ assert.equal(input.value,'Önce\n• \n');input.fire('compositionend');assert(!pressed());
+ const flagged=session('• ');flagged.input.composing=true;flagged.input.edit('insertLineBreak');
+ assert.equal(flagged.input.value,'• \n');
+ const pasted=session('Önce\n• ');pasted.input.edit('insertFromPaste','istanbul\n•');
+ assert.equal(pasted.input.value,'Önce\n• istanbul\n•');assert(pasted.pressed());
+ const bare=session('Önce\n•');bare.input.edit('insertLineBreak');
+ assert.equal(bare.input.value,'Önce\n');assert(!bare.pressed());
 });
 
 test('İşareti seçimle silmek/kesmek listeyi kapatır; diğer işaretler kalır', () => {

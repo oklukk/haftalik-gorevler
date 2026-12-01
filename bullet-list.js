@@ -68,10 +68,8 @@ export function setupBulletList(input, button, changed) {
     reflect();
   };
   const removeEmpty = current => {
-    // Remove the empty item itself, leaving adjacent non-empty lines separate.
-    const start = current.start ? current.start - 1 : 0;
-    const end = !current.start && current.end < input.value.length ? current.end + 1 : current.end;
-    replace(start, end, '');
+    // Leave both surrounding newlines intact; exiting a list is not a join.
+    replace(current.start, current.end, '', current.start);
   };
   const edit = type => {
     if (!active() || composing || input.composing) return false;
@@ -126,7 +124,7 @@ export function setupBulletList(input, button, changed) {
   // beforeinput covers physical keyboards and soft keyboards that emit no
   // useful keydown. Use just one Enter path, so one Return cannot add two items.
   input.addEventListener('beforeinput', event => {
-    before = { text: line().text, value: input.value };
+    before = { ...line(), value: input.value, from: input.selectionStart, to: input.selectionEnd, type: event.inputType };
     if (!event.isComposing && event.cancelable && edit(event.inputType)) {
       event.preventDefault();
       before = null;
@@ -136,9 +134,21 @@ export function setupBulletList(input, button, changed) {
     if (!event.isComposing && event.keyCode !== 229 && edit({ Enter: 'insertLineBreak', Backspace: 'deleteContentBackward', Delete: 'deleteContentForward' }[event.key])) event.preventDefault();
   });
   input.addEventListener('input', event => {
-    if (!composing && !event.isComposing && before && /^•\s*$/.test(before.text) &&
-        !prefix(line().text) && !line().text.trim()) removeEmpty(line());
+    const previous = before;
     before = null;
+    // Some soft keyboards cannot cancel beforeinput. Repair only their exact
+    // empty-item edit, never a selection, paste, history edit or composition.
+    if (!composing && !input.composing && !event.isComposing && previous && previous.from === previous.to && /^•\s*$/.test(previous.text)) {
+      if (['insertLineBreak', 'insertParagraph'].includes(previous.type) &&
+          input.value === previous.value.slice(0, previous.from) + '\n' + previous.value.slice(previous.to)) {
+        replace(previous.start, previous.end + 1, '', previous.start);
+      } else if ((previous.type === 'deleteContentBackward' && previous.from > previous.start ||
+                  previous.type === 'deleteContentForward' && previous.from === previous.start)) {
+        const current = line();
+        if (current.start === previous.start && /^[•\s]*$/.test(current.text) &&
+            input.value === previous.value.slice(0, previous.start) + current.text + previous.value.slice(previous.end)) removeEmpty(current);
+      }
+    }
     reflect();
   });
   input.addEventListener('compositionstart', () => { composing = true; });

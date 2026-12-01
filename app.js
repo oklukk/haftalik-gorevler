@@ -5,7 +5,7 @@ import { createDraftJournal, draftRecovery } from './drafts.js';
 import { icon } from './icons.js';
 import { setupSettings } from './settings.js';
 import { dateKey, parseDate, weekDays, shortDate, fullDate, weekLabel, shiftWeek, weekTitle } from './dates.js';
-import { storageKey, readTasks, saveTasks, makeTask } from './storage.js';
+import { storageKey, readTasks, saveTasks, makeTask, normalizeTaskText, withTrailingBulletSpace } from './storage.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
@@ -222,7 +222,7 @@ function beginEdit(id, row, carry) {
   if (!task) return;
   const form = element('form', 'task-edit');
   const input = element('textarea');
-  input.rows = 1; input.value = task.text;
+  input.rows = 1; input.value = withTrailingBulletSpace(task.text);
   input.setAttribute('autocapitalize', 'sentences');
   input.setAttribute('aria-label', 'Görev metni');
   input.setAttribute('enterkeyhint', 'enter');
@@ -242,7 +242,7 @@ function beginEdit(id, row, carry) {
     if (!discard && draftNeedsReview()) return false;
     if (discard && !clearDraft()) return false;
     if (!discard) {
-      const text = input.value.trim();
+      const text = normalizeTaskText(input.value);
       if (!text) { error.textContent = 'Görev metni boş olamaz.'; return false; }
       const current = tasks.find(value => value.id === id);
       if (!current) { error.textContent = 'Görev artık bulunamıyor. Taslağı kopyalayabilir veya iptal edebilirsiniz.'; return false; }
@@ -682,7 +682,10 @@ if (canWrite) {
         if (editor) {
           if (recovery.reuseId) editor.taskId = draft.id;
           editor.requiresReview = recovery.conflict;
-          editor.input.value = draft.text; editor.input.setSelectionRange(draft.start, draft.end);
+          editor.input.value = withTrailingBulletSpace(draft.text);
+          const caret = position => position === draft.text.length ? editor.input.value.length : position;
+          editor.input.setSelectionRange(caret(draft.start), caret(draft.end));
+          editor.syncList();
           recoveringDraft = false; editor.resize(); scrollDay(draft.date);
           showNotice(recovery.conflict ? 'Taslak kurtarıldı. Asıl görev değiştiği için taslak ayrı bir görev olarak açıldı; lütfen gözden geçirin.' : 'Kaydedilmemiş taslak kurtarıldı.');
         }

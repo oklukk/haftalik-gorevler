@@ -187,7 +187,9 @@ def check_lists(browser,url,mobile):
             assert boxes[0]['x']<boxes[1]['x']<boxes[2]['x'] and len({b['y'] for b in boxes})==1
             assert field.evaluate('(n)=>getComputedStyle(n).fontSize')=='16px'
             if width==390: page.locator(f'.{kind}').screenshot(path=f'/tmp/haftalik-bullet-{kind}.png')
-        # Empty Backspace returns to the preceding bullet, re-enabling continuation.
+        # Exiting an empty item keeps its line; only a second Backspace joins it.
+        field.press('Backspace');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta\n')
+        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','false')
         field.press('Backspace');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta')
         expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
         field.press('Enter');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta\n• ')
