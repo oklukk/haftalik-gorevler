@@ -226,6 +226,15 @@ function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
   editor.resize = resize;
   resize();
   input.focus();
+  revealEditor();
+}
+function revealEditor() {
+  if (!editor || document.activeElement !== editor.input || document.hidden || settings?.isOpen() || taskDialog?.open) return;
+  const rect = editor.input.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const top = Math.max(header.getBoundingClientRect().bottom, viewport?.offsetTop ?? 0);
+  const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+  if (rect.top < top || rect.bottom > bottom) editor.input.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 function beginEdit(id, row, carry) {
   taskDrag?.cancel();
@@ -513,7 +522,6 @@ function renderWeek() {
   const badge = element('span', 'brand-icon'); badge.append(icon('list-checks', document));
   brand.append(badge, element('p', 'app-title', 'Haftalık Görevler'));
   identity.append(brand, gear);
-  app.append(identity);
   header = element('header', 'page-header');
   const navigation = element('nav', 'week-nav');
   navigation.setAttribute('aria-label', 'Hafta seçimi');
@@ -529,7 +537,7 @@ function renderWeek() {
   range.setAttribute('aria-live', 'polite');
   summary.append(heading, range);
   navigation.append(previous, summary, next);
-  header.append(navigation);
+  header.append(identity, navigation);
   app.append(header);
   days.forEach(date => {
     const dayKey = dateKey(date);
@@ -661,8 +669,8 @@ function refreshDate() {
 window.addEventListener('hashchange', handleLegacyLink);
 window.addEventListener('popstate', handleLegacyLink);
 window.addEventListener('scroll', scheduleVisibility, { passive: true });
-window.addEventListener('resize', () => { measureHeader(); editor?.resize(); });
-window.visualViewport?.addEventListener('resize', scheduleVisibility);
+window.addEventListener('resize', () => { measureHeader(); editor?.resize(); revealEditor(); });
+window.visualViewport?.addEventListener('resize', () => { scheduleVisibility(); revealEditor(); });
 window.visualViewport?.addEventListener('scroll', scheduleVisibility);
 if ('ResizeObserver' in window) new ResizeObserver(measureHeader).observe(app);
 // Pointer-triggered focus restoration must not inherit the previous keyboard ring.
