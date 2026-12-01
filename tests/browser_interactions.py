@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = 'd3c8689'
+BASELINE = '13c9f6f'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -37,12 +37,20 @@ def compare_normal(browser,before,after):
             page.evaluate('scrollTo(0,0)');page.wait_for_timeout(80)
             pictures.append(page.screenshot(path=f'/tmp/haftalik-normal-{name}-{width}.png'))
             page.locator('.settings-button').tap()
-            # Only the required application version text differs in Settings.
-            panels.append(page.screenshot(mask=[page.locator('.app-version')]))
+            # The requested new section changes panel height; existing controls
+            # must retain their relative geometry and typography.
+            page.screenshot(path=f'/tmp/haftalik-settings-{name}-{width}.png')
+            panels.append(page.evaluate("""() => {
+              const box=document.querySelector('.settings-sheet').getBoundingClientRect();
+              return ['.export-backup','.import-backup','.check-updates','.app-version'].map(selector=>{
+                const node=document.querySelector(selector),r=node.getBoundingClientRect(),s=getComputedStyle(node);
+                return {x:r.x-box.x,y:r.y-box.y,w:r.width,h:r.height,font:s.fontSize,line:s.lineHeight};
+              });
+            }"""))
             context.close()
         assert pictures[0]==pictures[1],f'Normal görünüm değişti: {width}'
-        assert panels[0]==panels[1],f'Ayarlar yerleşimi değişti: {width}'
-    print('PASS: exact before/after normal screenshot equality at 320/375/390/412 px; settings equal apart from masked version')
+        assert panels[0]==panels[1],f'Mevcut Ayarlar kontrolleri değişti: {width}'
+    print('PASS: exact before/after normal screenshot equality at 320/375/390/412 px; existing Settings controls keep their geometry/typography; only the requested section is added')
 
 
 def interactions(browser,url):

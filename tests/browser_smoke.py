@@ -144,7 +144,7 @@ def check(browser, url):
 
 def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     # Install the published main service worker first, then serve the new shell.
-    files=['index.html','app.js','dates.js','styles.css','sw.js','storage.js','settings.js','backup.js','updates.js','version.js','task-order.js','drag-order.js','icons.js','bullet-list.js']
+    files=['index.html','app.js','dates.js','styles.css','sw.js','storage.js','settings.js','backup.js','updates.js','version.js','task-order.js','drag-order.js','icons.js','bullet-list.js','drafts.js','information.js','public-config.js','privacy.html']
     old_files=set(subprocess.check_output(['git','ls-tree','-r','--name-only',commit],cwd=ROOT,text=True).splitlines())
     for name in [name for name in files if name in old_files]:
         content = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
@@ -172,7 +172,7 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     page.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r => r.waiting?.state === "installed" && !r.installing)')
     # Wait for actual activation with all old clients closed before reopening.
-    waiting_worker = next(worker for worker in context.service_workers if worker.evaluate('VERSION') == 'v13')
+    waiting_worker = next(worker for worker in context.service_workers if worker.evaluate('VERSION') == 'v14')
     page.close()
     waiting_worker.evaluate('() => new Promise(resolve => { const poll = () => { if (self.registration.active?.state === "activated" && !self.registration.waiting) resolve(); else setTimeout(poll, 20); }; poll(); })')
     page = context.new_page()
@@ -183,10 +183,10 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     page.set_default_navigation_timeout(20000)
     page.goto(url)
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r => !r.waiting && r.active?.state === "activated" && r.active === navigator.serviceWorker.controller)')
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
-    for name in ['index.html','app.js','dates.js','bullet-list.js','drafts.js']:
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    for name in ['index.html','app.js','dates.js','bullet-list.js','drafts.js','settings.js','information.js','public-config.js','privacy.html']:
         cached=page.evaluate('''async name=>{
-          const key=(await caches.keys()).find(k=>k.endsWith(':v13'));
+          const key=(await caches.keys()).find(k=>k.endsWith(':v14'));
           const response=await (await caches.open(key)).match(new URL(name,location.href));
           return response ? response.text() : null;
         }''',name)
@@ -198,14 +198,14 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     assert not console_errors,console_errors
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
     context.set_offline(True)
     page.reload()
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
     assert not upgrade_errors,upgrade_errors
     context.close()
-    print(f'PASS: {previous} → v13 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
+    print(f'PASS: {previous} → v14 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
 
 
 def settings_check(browser, url):
@@ -245,7 +245,7 @@ def settings_check(browser, url):
     assert abs(page.evaluate('scrollY')-y) <= 1
     expect(page.locator('.editor textarea')).to_have_value('Panel açılırken korunan taslak')
     page.locator('.settings-button').click()
-    expect(page.locator('.app-version')).to_have_text('Sürüm 1.7.0')
+    expect(page.locator('.app-version')).to_have_text('Sürüm 1.8.0')
     # Downloads contain all stored records, and export/import make no network requests.
     requests=[]
     page.on('request',lambda request: requests.append(request.url))
@@ -258,8 +258,13 @@ def settings_check(browser, url):
     expect(page.locator('.settings-sheet > .settings-status')).to_contain_text('kaydedildiğini kontrol')
     # Cancel the draft deliberately before restore so it is not merged implicitly.
     page.locator('.sheet-close').click()
+    # Native dialog focus restoration can precede the asynchronous close event.
+    # Wait until the app has also unlocked the page before refocusing its form.
+    page.wait_for_function('document.body.style.position !== "fixed"')
+    expect(page.locator('.settings-button')).to_be_focused()
     page.locator('.editor textarea').focus()
     page.locator('.editor textarea').press('Escape')
+    assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')==SEED,'İptal edilen taslak kaydedilmemeli'
     page.locator('.settings-button').click()
     def upload(data):
         page.locator('.backup-file').set_input_files({'name':'yedek.json','mimeType':'application/json','buffer':json.dumps(data).encode()})
@@ -311,8 +316,8 @@ def live_update_check(browser,url,target):
     page.evaluate(f'localStorage.setItem({json.dumps(KEY)}, {json.dumps(json.dumps(SEED))})')
     page.reload();page.evaluate('navigator.serviceWorker.ready')
     page.wait_for_function('navigator.serviceWorker.controller !== null')
-    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v13'","const VERSION = 'v14'"))
-    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.7.0','1.7.1'))
+    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v14'","const VERSION = 'v15'"))
+    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.8.0','1.8.1'))
     page.locator('.settings-button').click();page.locator('.check-updates').click()
     expect(page.locator('.activate-update')).to_be_visible()
     expect(page.locator('.settings-sheet > .settings-status')).to_have_text('Güncelleme Hazır')
@@ -349,10 +354,10 @@ def live_update_check(browser,url,target):
     other=context.new_page();other.goto(url)
     page.locator('.update-confirm-continue').click()
     expect(page.locator('.settings-sheet > .settings-status')).to_contain_text('Diğer uygulama')
-    expect(page.locator('.app-version')).to_have_text('Sürüm 1.7.0')
+    expect(page.locator('.app-version')).to_have_text('Sürüm 1.8.0')
     other.close()
     page.locator('.update-confirm-continue').click()
-    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Sürüm 1.7.1"')
+    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Sürüm 1.8.1"')
     records=page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
     assert len(records)==6 and records[:5]==SEED and records[-1]['text']=='Güncellemeden önce koru'
     context.set_offline(True)
@@ -476,17 +481,20 @@ if __name__ == '__main__':
                     (LEGACY_COMMIT,'v1'),('22be840e17311adb1b943a8f0e75b0b72133bac1','v2'),
                     ('564fe3fe0b7273d6b9d68bf9c761c326b61bd5e5','v3'),('bff3e391d14d86ba517106eb1f3082b48f3ba85a','v5'),
                     ('9558a078a6b146d83d3284311ec19c2e720677fa','v7'),('8a3ccda468c1022ce9ba7cac4585816050264173','v10'),
-                    ('d4d262a31caf69faf9964f42048a27b646ea8379','v11'),('d3c8689','v12')
+                    ('d4d262a31caf69faf9964f42048a27b646ea8379','v11'),('d3c8689','v12'),('13c9f6f','v13')
                 ]:
-                    # Give each deployment fixture a distinct origin; older
-                    # worker cleanup must not race the next fixture's cache.
-                    upgrade_server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=directory))
-                    Thread(target=upgrade_server.serve_forever,daemon=True).start()
-                    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-                    try:
-                        upgrade_check(browser,f'http://127.0.0.1:{upgrade_server.server_port}/haftalik-gorevler/',target,commit,previous)
-                    finally:
-                        browser.close();upgrade_server.shutdown();upgrade_server.server_close()
+                    # Isolate both origin and deployment files: another server
+                    # must not observe a fixture while its shell is replaced.
+                    with TemporaryDirectory(prefix='haftalik-upgrade-') as upgrade_directory:
+                        upgrade_target=Path(upgrade_directory)/'haftalik-gorevler'
+                        shutil.copytree(ROOT,upgrade_target,ignore=shutil.ignore_patterns('.git','__pycache__'))
+                        upgrade_server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=upgrade_directory))
+                        Thread(target=upgrade_server.serve_forever,daemon=True).start()
+                        browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+                        try:
+                            upgrade_check(browser,f'http://127.0.0.1:{upgrade_server.server_port}/haftalik-gorevler/',upgrade_target,commit,previous)
+                        finally:
+                            browser.close();upgrade_server.shutdown();upgrade_server.server_close()
                 browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
                 live_update_check(browser,url,target)
                 browser.close()

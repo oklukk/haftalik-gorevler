@@ -102,6 +102,21 @@ h3 { margin: 0; font-size: var(--font-control); font-weight: 600; }
 .settings-sheet::backdrop, .task-sheet::backdrop { background: #20352655; }
 .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 4px; }
 .sheet-heading h2 { font-size: var(--font-day); }
+.sheet-back { display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
+.settings-sheet[data-information] .sheet-heading h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; outline: none; }
+.info-document { overflow-wrap: anywhere; font-size: var(--font-task); line-height: 1.65; }
+.info-document h2, .info-document h3 { margin: 18px 0 6px; font-size: var(--font-day); font-weight: 600; line-height: 1.4; }
+.info-document p { margin: 8px 0 12px; }
+.info-document .info-updated { color: var(--muted); font-size: var(--font-small); }
+.info-document details { border-bottom: 1px solid var(--line); }
+.info-document summary { min-height: 44px; padding: 12px 2px; cursor: pointer; font-weight: 500; }
+.info-document summary:focus-visible, .info-document a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 4px; }
+.info-document a, .policy-page a { color: var(--green); text-underline-offset: 3px; }
+.info-document dt { margin-top: 12px; color: var(--muted); font-size: var(--font-small); }
+.info-document dd { margin: 2px 0 10px; }
+.policy-page { max-width: 672px; margin: auto; padding: max(20px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); }
+.policy-page > header { margin-bottom: 18px; font-size: var(--font-control); }
+.policy-page h1 { font-size: var(--font-app); line-height: 1.4; }
 .settings-section-title { display: flex; align-items: center; gap: 7px; margin: 15px 0 5px; padding: 0 9px; color: #5c7950; font-size: var(--font-task); }
 .settings-section-title .icon { width: 17px; height: 17px; flex-basis: 17px; }
 .sheet-action, .task-menu-action { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 10px 9px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; font-size: var(--font-task); }
