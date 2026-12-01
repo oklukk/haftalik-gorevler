@@ -1,6 +1,7 @@
 import { dailyOrder, moveInGroup } from './task-order.js';
 import { setupTaskDrag } from './drag-order.js';
 import { setupBulletList } from './bullet-list.js';
+import { createDraftJournal, draftRecovery } from './drafts.js';
 import { icon } from './icons.js';
 import { setupSettings } from './settings.js';
 import { dateKey, parseDate, weekDays, shortDate, fullDate, weekLabel, shiftWeek, weekTitle } from './dates.js';
@@ -8,12 +9,15 @@ import { storageKey, readTasks, saveTasks, makeTask } from './storage.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const key = storageKey(new URL('./', import.meta.url).pathname);
+const basePath = new URL('./', import.meta.url).pathname;
+const key = storageKey(basePath);
+const drafts = createDraftJournal(() => sessionStorage, basePath);
 let tasks = [];
 let canWrite = true;
 let visibleToday = dateKey(new Date());
 let selectedWeek = weekDays()[0];
 let editor = null;
+let recoveringDraft = false;
 const expandedDays = new Map();
 const dayLists = new Map();
 const daySections = new Map();
@@ -70,13 +74,16 @@ function disclosure(control, open) {
 }
 function taskRow(task, carry = false) {
   const item = element('li', 'task-row');
-  const control = button('task', undefined, `${task.text} — ${task.completed ? 'Tamamlanmayı geri al' : 'Tamamla'}`);
-  control.setAttribute('aria-pressed', String(task.completed));
+  const control = element('div', 'task');
+  control.setAttribute('data-completed', String(task.completed));
   control.setAttribute('data-task-id', task.id);
-  control.disabled = !canWrite;
+  const toggle = button('task-toggle', undefined, `${task.text} — ${task.completed ? 'Tamamlanmayı geri al' : 'Tamamla'}`);
+  toggle.setAttribute('aria-pressed', String(task.completed));
+  const edit = button('task-edit-target', undefined, `${task.text} — Görevi düzenle`);
+  toggle.disabled = edit.disabled = !canWrite;
   if (!carry) {
-    control.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
-    control.setAttribute('aria-description', 'Sıralamak için basılı tutup sürükleyin; klavyede Alt ve yukarı veya aşağı oklarını kullanın.');
+    edit.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    edit.setAttribute('aria-description', 'Sıralamak için basılı tutup sürükleyin; klavyede Alt ve yukarı veya aşağı oklarını kullanın.');
   }
   const mark = element('span', 'task-mark');
   mark.setAttribute('aria-hidden', 'true');
@@ -87,8 +94,12 @@ function taskRow(task, carry = false) {
     const date = parseDate(task.date);
     text.append(element('small', 'task-date', date ? `${shortDate(date)} ${date.getFullYear()}` : task.date));
   }
-  control.append(mark, text);
-  control.addEventListener('click', () => {
+  toggle.append(mark); edit.append(text); control.append(toggle, edit);
+  // Keep the clicked action alive until its click can finish the previous form.
+  // Otherwise blur autosave can replace the row between pointerdown and click.
+  toggle.addEventListener('pointerdown', preserveTaskDraft);
+  edit.addEventListener('pointerdown', preserveTaskDraft);
+  toggle.addEventListener('click', () => {
     if (!finishEditor()) return;
     const current = tasks.find(value => value.id === task.id);
     if (!current) return;
@@ -100,7 +111,13 @@ function taskRow(task, carry = false) {
     // Replacing rows keeps the data in sync in both original and carryover lists.
     // Restore keyboard focus without changing the user's scroll position.
     const replacement = (carry ? carryHost : dayLists.get(task.date))?.querySelector(`[data-task-id="${CSS.escape(task.id)}"]`);
-    replacement?.focus({ preventScroll: true });
+    replacement?.querySelector('.task-toggle')?.focus({ preventScroll: true });
+  });
+  edit.addEventListener('click', () => {
+    if (!finishEditor()) return;
+    const source = carry ? carryHost : dayLists.get(task.date);
+    const row = source?.querySelector(`[data-task-id="${CSS.escape(task.id)}"]`)?.parentElement;
+    if (row) beginEdit(task.id, row, carry);
   });
   const more = button('task-more', undefined, `${task.text} — Görev işlemleri`);
   more.disabled = !canWrite;
@@ -125,6 +142,34 @@ function preserveTaskDraft() {
   holdEditor = true;
   setTimeout(() => { if (!taskDialog?.open && !settings?.isOpen()) holdEditor = false; }, 0);
 }
+function checkpointDraft() {
+  if (!editor || recoveringDraft) return;
+  const { input, kind, taskId, dayKey, base, requiresReview } = editor;
+  try {
+    drafts.save({ version: 1, kind, id: taskId, date: dayKey, text: input.value,
+      start: input.selectionStart, end: input.selectionEnd, ...(base ? { base } : {}), ...(requiresReview ? { review: true } : {}) });
+  } catch {
+    showNotice('Geçici taslak korunamadı. Ayrılmadan önce Kaydet seçeneğini kullanın.');
+  }
+}
+function clearDraft() {
+  if (drafts.clear()) return true;
+  showNotice('Geçici taslak temizlenemedi. Lütfen yeniden deneyin.');
+  return false;
+}
+function draftNeedsReview() {
+  if (!editor?.requiresReview) return false;
+  showNotice('Asıl görev değişti. Kurtarılan taslağı gözden geçirip Kaydet veya İptal seçeneğini kullanın.');
+  return true;
+}
+function leavePage() {
+  taskDrag?.cancel();
+  if (!editor) return;
+  checkpointDraft();
+  // The visible value is saved synchronously even if an IME is still ending.
+  // On validation/quota failure the form and the recovery draft remain intact.
+  editor.finish();
+}
 // Focus may move to either action without leaving the editor. In Safari a
 // pointer-pressed button may not receive focus, so also track that gesture.
 function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
@@ -133,10 +178,11 @@ function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
   const resize = () => {
     input.style.height = 'auto';
     input.style.height = `${input.scrollHeight}px`;
+    checkpointDraft();
   };
   const list = button('edit-list', '• Liste');
   cancel.parentElement.prepend(list);
-  setupBulletList(input, list, resize);
+  editor.syncList = setupBulletList(input, list, resize);
   const leave = () => {
     if (editor?.input !== input || form.contains(document.activeElement) || holdEditor || settings?.isOpen()) return;
     if (input.composing) { pendingComposition = true; return; }
@@ -152,11 +198,14 @@ function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
   form.addEventListener('submit', event => event.preventDefault());
   form.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing && !input.composing) {
-      event.preventDefault(); finish(true); restoreFocus();
+      event.preventDefault(); if (finish(true)) restoreFocus();
     }
   });
-  cancel.addEventListener('click', () => { finish(true); restoreFocus(); });
-  save.addEventListener('click', () => { if (finishEditor()) restoreFocus(); });
+  cancel.addEventListener('click', () => { if (finish(true)) restoreFocus(); });
+  save.addEventListener('click', () => {
+    if (editor?.input === input) editor.requiresReview = false;
+    if (finishEditor()) restoreFocus();
+  });
   input.addEventListener('input', resize);
   input.addEventListener('compositionstart', () => { input.composing = true; });
   input.addEventListener('compositionend', () => {
@@ -174,6 +223,7 @@ function beginEdit(id, row, carry) {
   const form = element('form', 'task-edit');
   const input = element('textarea');
   input.rows = 1; input.value = task.text;
+  input.setAttribute('autocapitalize', 'sentences');
   input.setAttribute('aria-label', 'Görev metni');
   input.setAttribute('enterkeyhint', 'enter');
   const actions = element('div', 'edit-actions');
@@ -185,10 +235,12 @@ function beginEdit(id, row, carry) {
   let finished = false;
   const restoreFocus = () => {
     const source = carry ? carryHost : dayLists.get(task.date);
-    source?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    source?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-edit-target')?.focus({ preventScroll: true });
   };
   const finish = (discard = false) => {
     if (finished) return true;
+    if (!discard && draftNeedsReview()) return false;
+    if (discard && !clearDraft()) return false;
     if (!discard) {
       const text = input.value.trim();
       if (!text) { error.textContent = 'Görev metni boş olamaz.'; return false; }
@@ -198,11 +250,12 @@ function beginEdit(id, row, carry) {
         error.textContent = 'Kaydedilemedi. Taslağınız burada korunuyor.'; return false;
       }
     }
+    if (!discard) clearDraft();
     finished = true;
     editor = null; refreshTasks();
     return true;
   };
-  editor = { input, finish, dayKey: task.date, taskId: id, kind: 'edit' };
+  editor = { input, finish, dayKey: task.date, taskId: id, kind: 'edit', base: { ...task } };
   bindTaskForm(form, input, cancel, save, finish, restoreFocus);
 }
 function releaseTaskMenu(restoreFocus = true) {
@@ -304,11 +357,9 @@ function listFor(date) {
     // Keep focus synchronous with the touch gesture so iOS opens its keyboard.
     if (!finishEditor()) return;
     const form = element('form', 'editor');
-    const mark = element('span', 'task-mark');
-    mark.setAttribute('aria-hidden', 'true');
-    mark.append(icon('circle', document));
     const input = element('textarea');
     input.rows = 1;
+    input.setAttribute('autocapitalize', 'sentences');
     input.placeholder = 'Yeni görev';
     input.setAttribute('aria-label', `${fullDate(date)} için yeni görev`);
     input.setAttribute('enterkeyhint', 'enter');
@@ -317,14 +368,18 @@ function listFor(date) {
     const cancel = button('edit-cancel', 'İptal');
     const save = button('edit-save', 'Kaydet');
     actions.append(cancel, save);
-    form.append(mark, input, actions);
+    form.append(input, actions);
     add.hidden = true;
     container.append(form);
     let finished = false;
+    const taskId = crypto.randomUUID();
     const finish = (cancel = false) => {
       if (finished) return true;
-      const task = cancel ? null : makeTask(dayKey, input.value);
+      if (!cancel && draftNeedsReview()) return false;
+      if (cancel && !clearDraft()) return false;
+      const task = cancel ? null : makeTask(dayKey, input.value, editor.taskId);
       if (task && !persist([...tasks, task])) return false;
+      if (!cancel) clearDraft();
       finished = true;
       editor = null;
       if (task) refreshTasks();
@@ -332,7 +387,7 @@ function listFor(date) {
       add.hidden = false;
       return true;
     };
-    editor = { input, finish, dayKey, kind: 'add' };
+    editor = { input, finish, dayKey, taskId, kind: 'add' };
     bindTaskForm(form, input, cancel, save, finish, () => add.focus({ preventScroll: true }));
   });
   container.append(list, add);
@@ -574,7 +629,9 @@ document.addEventListener('keydown', event => {
     document.documentElement.setAttribute('data-input', 'keyboard');
   }
 }, true);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
+document.addEventListener('selectionchange', () => editor?.syncList());
+document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(); else refreshDate(); });
+window.addEventListener('pagehide', leavePage);
 window.addEventListener('pageshow', refreshDate);
 setInterval(refreshDate, 30_000);
 taskDrag = setupTaskDrag({
@@ -589,7 +646,7 @@ taskDrag = setupTaskDrag({
       return false;
     }
     refreshTasks();
-    dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-edit-target')?.focus({ preventScroll: true });
     return true;
   }
 });
@@ -606,3 +663,31 @@ settings = setupSettings({
   prepareUpdate: finishEditor
 });
 if (!handleLegacyLink()) { renderWeek(); scrollDay(visibleToday); }
+// Recovery reuses the existing forms. Conflicts become an unsaved new task,
+// leaving the changed/deleted original untouched and explaining the conflict.
+if (canWrite) {
+  try {
+    const draft = drafts.load();
+    if (draft) {
+      const recovery = draftRecovery(draft, tasks);
+      if (!recovery) clearDraft();
+      else {
+        recoveringDraft = true;
+        selectedWeek = weekDays(parseDate(draft.date))[0]; expandedDays.set(draft.date, true);
+        renderWeek();
+        if (recovery.kind === 'edit') {
+          const row = dayLists.get(draft.date)?.querySelector(`[data-task-id="${CSS.escape(draft.id)}"]`)?.parentElement;
+          if (row) beginEdit(draft.id, row, false);
+        } else dayLists.get(draft.date)?.parentElement.querySelector('.add')?.click();
+        if (editor) {
+          if (recovery.reuseId) editor.taskId = draft.id;
+          editor.requiresReview = recovery.conflict;
+          editor.input.value = draft.text; editor.input.setSelectionRange(draft.start, draft.end);
+          recoveringDraft = false; editor.resize(); scrollDay(draft.date);
+          showNotice(recovery.conflict ? 'Taslak kurtarıldı. Asıl görev değiştiği için taslak ayrı bir görev olarak açıldı; lütfen gözden geçirin.' : 'Kaydedilmemiş taslak kurtarıldı.');
+        }
+      }
+    }
+  } catch { showNotice('Geçici taslak okunamadı. Mevcut görevleriniz değiştirilmedi.'); }
+  recoveringDraft = false;
+}

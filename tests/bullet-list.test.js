@@ -18,12 +18,12 @@ class Field {
     return event;
   }
   edit(inputType,data='',extra={}) {
-    const event=this.fire('beforeinput',{inputType,...extra});
+    const event=this.fire('beforeinput',{inputType,data,...extra});
     if (event.defaultPrevented) return event;
     let start=this.selectionStart,end=this.selectionEnd;
     if (inputType==='deleteContentBackward' && start===end) start=Math.max(0,start-1);
     if (inputType==='deleteContentForward' && start===end) end=Math.min(this.value.length,end+1);
-    const text=inputType==='insertLineBreak'?'\n':inputType.startsWith('delete')?'':data;
+    const text=['insertLineBreak','insertParagraph'].includes(inputType)?'\n':inputType.startsWith('delete')?'':data;
     this.setRangeText(text,start,end);this.fire('input',{inputType,...extra});
     return event;
   }
@@ -67,18 +67,18 @@ test('Boş son madde Backspace, Delete, Enter veya butonla fazlalık bırakmadan
     const {input,click,pressed}=session('Başlık\n• Süt\n• ');
     if(action==='deleteContentForward')input.setSelectionRange(input.value.length-2);
     if(action==='button')click();else input.edit(action);
-    assert.equal(input.value,'Başlık\n• Süt',action);assert(!pressed());
-    input.edit('insertLineBreak');assert.equal(input.value,'Başlık\n• Süt\n');
+    assert.equal(input.value,'Başlık\n• Süt',action);assert(pressed());
+    input.edit('insertLineBreak');assert.equal(input.value,'Başlık\n• Süt\n• ');
   }
   const {input}=session('• \nSon');input.setSelectionRange(2);input.edit('deleteContentBackward');assert.equal(input.value,'Son');
 });
 
-test('Dolu maddede işareti kaldırmak yalnız o satırı etkiler; açıkça kapalı mod geri açılmaz', () => {
+test('Dolu maddede işareti kaldırmak yalnız o satırı etkiler; başka maddeli satıra dönünce liste yeniden algılanır', () => {
   const {input,click,pressed}=session('• Süt\n• Ekmek');
   click();assert.equal(input.value,'• Süt\nEkmek');assert(!pressed());
-  input.setSelectionRange(5);input.fire('select');assert(!pressed());
-  input.edit('insertLineBreak');assert.equal(input.value,'• Süt\n\nEkmek');
-  click();assert(pressed());assert.equal(input.value,'• Süt\n• \nEkmek');
+  input.setSelectionRange(5);input.fire('select');assert(pressed());
+  input.edit('insertLineBreak');assert.equal(input.value,'• Süt\n• \nEkmek');
+  click();assert(pressed());assert.equal(input.value,'• Süt\nEkmek');
 });
 
 test('İşareti seçimle silmek/kesmek listeyi kapatır; diğer işaretler kalır', () => {
@@ -86,18 +86,18 @@ test('İşareti seçimle silmek/kesmek listeyi kapatır; diğer işaretler kalı
     const {input,pressed}=session('• Süt\n• Ekmek');
     input.setSelectionRange(6,8);input.edit(type);
     assert.equal(input.value,'• Süt\nEkmek');assert(!pressed());
-    input.setSelectionRange(5);input.fire('select');assert(!pressed());
+    input.setSelectionRange(5);input.fire('select');assert(pressed());
   }
   const {input,pressed}=session('• Süt\n• ');
   input.setSelectionRange(5,8);input.edit('deleteByCut');
-  assert.equal(input.value,'• Süt');assert(!pressed());
+  assert.equal(input.value,'• Süt');assert(pressed());
 });
 
-test('Yapıştırma metni aynen korur; işaret silinmeden normal satır yapıştırmak modu kapatmaz', () => {
+test('Yapıştırma metni aynen korur; normal satıra gelince Enter normal satır açar', () => {
   const {input,click,pressed}=session();click();
   input.edit('insertFromPaste','Süt\nEkmek <b>metin</b>');
-  assert.equal(input.value,'• Süt\nEkmek <b>metin</b>');assert(pressed());
-  input.edit('insertParagraph');assert.equal(input.value,'• Süt\nEkmek <b>metin</b>\n• ');
+  assert.equal(input.value,'• Süt\nEkmek <b>metin</b>');assert(!pressed());
+  input.edit('insertParagraph');assert.equal(input.value,'• Süt\nEkmek <b>metin</b>\n');
   input.edit('insertText','Peynir');
 });
 
@@ -117,10 +117,28 @@ test('Dokunma öncesi seçim korunur; mevcut tek işaret yinelenmez; eski klavye
   assert(button.fire('pointerdown',{button:0,isPrimary:true}).defaultPrevented);
   input.setSelectionRange(input.value.length);click();
   assert.equal(input.value,'Başlık\n• Metin');assert.equal(input.selectionStart,10);
-  const old=session('• Süt');old.click();old.input.value='• Süt';old.input.setSelectionRange(5);
+  const old=session('• Süt');old.click();assert.equal(old.input.value,'Süt');
   old.click();assert.equal(old.input.value,'• Süt');assert(old.pressed());
   const field=new Field(),control=new Field();delete field.onbeforeinput;
   setupBulletList(field,control,()=>{});control.fire('click');field.edit('insertText','Süt');
   assert(field.fire('keydown',{key:'Enter'}).defaultPrevented);
   assert.equal(field.value,'• Süt\n• ');
+});
+
+test('Yalnız yeni ilk harf tr-TR ile büyür; yeniden yazma, seçim, IME ve yapıştırma korunur',()=>{
+ const prepare=()=>{
+  const row=session();
+  row.input.ownerDocument={execCommand(command,_,text){assert.equal(command,'insertText');row.input.setRangeText(text,row.input.selectionStart,row.input.selectionEnd);row.input.fire('input',{inputType:'insertText',data:text});return true;}};
+  row.click();return row;
+ };
+ for(const [lower,upper] of [['i','İ'],['ı','I'],['s','S'],['ç','Ç']]){
+  const {input}=prepare();input.edit('insertText',lower);assert.equal(input.value,'• '+upper);
+  input.edit('deleteContentBackward');input.edit('insertText',lower);assert.equal(input.value,'• '+lower);
+ }
+ const {input}=prepare();input.edit('insertText','s');input.edit('insertText','üt');
+ input.setSelectionRange(2,3);input.edit('insertText','s');assert.equal(input.value,'• süt');
+ const paste=prepare();paste.input.edit('insertFromPaste','istanbul');assert.equal(paste.input.value,'• istanbul');
+ const singlePaste=prepare();singlePaste.input.edit('insertFromPaste','i');assert.equal(singlePaste.input.value,'• i');
+ const ime=prepare();ime.input.fire('compositionstart');ime.input.edit('insertText','i',{isComposing:true});ime.input.fire('compositionend');assert.equal(ime.input.value,'• i');
+ const unsupported=prepare();unsupported.input.ownerDocument.execCommand=()=>{throw new Error('unsupported');};unsupported.input.edit('insertText','i');assert.equal(unsupported.input.value,'• i');
 });

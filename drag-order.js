@@ -7,7 +7,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
   document.body.append(live);
   const announce = text => { live.textContent = text; };
   const buttonAt = target => target instanceof Element ? target.closest('button') : null;
-  const controlAt = target => target instanceof Element ? target.closest('.daily-tasks .task') : null;
+  const controlAt = target => target instanceof Element ? target.closest('.task') : null;
   function consume(state) {
     // Compatibility clicks can have no pointerId, a different pointerId, or
     // detail === 0. A fresh physical press or explicit keyboard activation,
@@ -107,7 +107,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       id: task.id, date: task.date, completed: task.completed, pointerId: event.pointerId,
       row: control.closest('.task-row'), list: control.closest('.daily-tasks'), control,
       snapshot: getTasks(), startedAt: performance.now(), downStamp: event.timeStamp, startX: event.clientX, startY: event.clientY,
-      x: event.clientX, y: event.clientY, active: false, eligible: canStart()
+      x: event.clientX, y: event.clientY, active: false, eligible: !!control.closest('.daily-tasks') && canStart()
     };
     gesture = state;
     state.timer = setTimeout(() => {
@@ -118,7 +118,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       state.active = true;
       state.rows = [...state.list.children].flatMap(row => {
         const item = row.querySelector('.task');
-        if (!item || item.getAttribute('aria-pressed') !== String(task.completed)) return [];
+        if (!item || item.getAttribute('data-completed') !== String(task.completed)) return [];
         const rect = row.getBoundingClientRect();
         return [{ row, id: item.getAttribute('data-task-id'), top: rect.top + window.scrollY, height: rect.height,
           transform: row.style.transform, background: row.style.backgroundColor }];
@@ -131,7 +131,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       while (surface && ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(surface).backgroundColor)) surface = surface.parentElement;
       const background = surface ? getComputedStyle(surface).backgroundColor : '';
       try { control.setPointerCapture(event.pointerId); } catch { cancel(); return; }
-      control.focus({ preventScroll: true });
+      control.querySelector('.task-edit-target').focus({ preventScroll: true });
       for (const entry of state.rows) entry.row.classList.add(entry === state.source ? 'is-dragging' : 'drag-peer');
       state.row.style.backgroundColor = background;
       document.documentElement.classList.add('task-drag-active');
@@ -157,7 +157,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
     if (['Enter', ' '].includes(event.key) && !gesture) keyboardClick = { button: buttonAt(event.target), until: performance.now() + 1400 };
     if (event.key === 'Escape' && gesture) { event.preventDefault(); cancel(); return; }
     const control = controlAt(event.target);
-    if (!control || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || !canStart()) return;
+    if (!control || !control.closest('.daily-tasks') || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || !canStart()) return;
     event.preventDefault(); cancel();
     const tasks = getTasks(), source = tasks.find(task => task.id === control.getAttribute('data-task-id'));
     if (!source) return;
