@@ -9,6 +9,7 @@ import * as storage from '../storage.js';
 import * as icons from '../icons.js';
 import * as ordering from '../task-order.js';
 import { setupBulletList } from '../bullet-list.js';
+import { createDraftJournal, draftRecovery } from '../drafts.js';
 
 class Node {
   constructor(tag, document) { this.tagName=tag; this.document=document; this.children=[]; this.handlers={}; this.attributes={}; this.hidden=false; this.selectionStart=0; this.selectionEnd=0; this.onbeforeinput=null; this.value=''; this.ownText=''; this.style={}; }
@@ -64,14 +65,16 @@ function boot(values=new Map(), hash='') {
   const frames=[], timers=[];
   // Imported functions run outside the VM: supply the same fixed clock to
   // their default arguments, rather than depending on the machine's date.
-  const sandbox={setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator:{},requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
+  const temporary=new Map();
+  const sessionStorage={getItem:k=>temporary.get(k)??null,setItem:(k,v)=>temporary.set(k,v),removeItem:k=>temporary.delete(k)};
+  const sandbox={createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator:{},requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
   const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*;\n/gm,'')
     .replace('import.meta.url',JSON.stringify('https://example.test/haftalik/app.js'));
   vm.runInNewContext(source,sandbox);
   const all=(predicate,node=document.body)=>[...(predicate(node)?[node]:[]),...node.children.flatMap(child=>all(predicate,child))];
   const byClass=name=>all(node=>node.className?.split(' ').includes(name));
-  const add=(button,text)=>{button.fire('click'); const input=byClass('editor')[0].children[1]; assert.equal(document.activeElement,input); input.value=text; byClass('edit-save')[0].fire('click');};
+  const add=(button,text)=>{button.fire('click'); const input=byClass('editor')[0].children[0]; assert.equal(document.activeElement,input); input.value=text; byClass('edit-save')[0].fire('click');};
   const flush=()=>{while(timers.length)timers.shift()();while(frames.length)frames.shift()();};
   flush();
   return {app,notice,location,history,values,byClass,add,document,listeners,flush,setNow(value){now=new Date(value);listeners.tick();flush();}};
@@ -85,7 +88,7 @@ const clickTask = (ui,id,within='carry-tasks') => {
   const list=ui.byClass(within)[0];
   const control=list.querySelector(`[data-task-id="${id}"]`);
   assert(control, `Görev bulunamadı: ${id}`);
-  control.fire('click');
+  control.querySelector('.task-toggle').fire('click');
 };
 
 test('Tek ekran: bağımsız günler, ilk durumlar, ekleme, boş girdi ve kalıcılık', () => {
@@ -103,11 +106,11 @@ test('Tek ekran: bağımsız günler, ilk durumlar, ekleme, boş girdi ve kalıc
   assert.equal(ui.byClass('task').length,0);
   ui.add(ui.byClass('add')[3],'  Çalışmayı gözden geçir  ');
   assert.equal(ui.byClass('task-text')[0].textContent,'Çalışmayı gözden geçir');
-  ui.byClass('task')[0].fire('click');
-  assert.equal(ui.byClass('task')[0].attributes['aria-pressed'],'true');
-  assert.equal(boot(ui.values).byClass('task')[0].attributes['aria-pressed'],'true');
-  ui.byClass('task')[0].fire('click');
-  assert.equal(ui.byClass('task')[0].attributes['aria-pressed'],'false');
+  ui.byClass('task-toggle')[0].fire('click');
+  assert.equal(ui.byClass('task')[0].attributes['data-completed'],'true');
+  assert.equal(boot(ui.values).byClass('task')[0].attributes['data-completed'],'true');
+  ui.byClass('task-toggle')[0].fire('click');
+  assert.equal(ui.byClass('task')[0].attributes['data-completed'],'false');
   ui.flush();
   assert.equal(ui.document.scrollCalls,scrolls);
   assert.equal(ui.byClass('day-body')[0].hidden,false);
@@ -178,14 +181,14 @@ test('Devredenler: tarih sırası, tek kayıt, geçici tamamlama ve geri alma', 
   assert.equal(saved(ui).find(t=>t.id==='old').date,'2026-10-30');
   assert.equal(new Set(saved(ui).map(t=>t.id)).size,6);
   // Completing from the original day also updates the same record/view.
-  ui.byClass('daily-tasks')[0].querySelector('[data-task-id="same-week"]').fire('click');
+  ui.byClass('daily-tasks')[0].querySelector('[data-task-id="same-week"]').querySelector('.task-toggle').fire('click');
   assert(!rows(ui,'carry-tasks').some(node=>node.children[0].attributes['data-task-id']==='same-week'));
   // Historical completed tasks are still accessible on their original date.
   ui.byClass('previous-week')[0].fire('click'); ui.flush();
   const done=ui.byClass('daily-tasks')[2].querySelector('[data-task-id="done"]');
   assert(done);
-  assert.equal(done.attributes['aria-pressed'],'true');
-  done.fire('click');
+  assert.equal(done.attributes['data-completed'],'true');
+  done.querySelector('.task-toggle').fire('click');
   assert.equal(saved(ui).find(t=>t.id==='done').completed,false);
   ui.byClass('next-week')[0].fire('click'); ui.flush();
   assert(rows(ui,'carry-tasks').some(node=>node.children[0].attributes['data-task-id']==='done'));
@@ -202,8 +205,8 @@ test('Yalnız tamamlanmış geçmiş görevler varsa kayıt kendi gününde kal�
   ui.byClass('previous-week')[0].fire('click'); ui.flush();
   const done=ui.byClass('daily-tasks')[6].querySelector('[data-task-id="done"]');
   assert(done);
-  assert.equal(done.attributes['aria-pressed'],'true');
-  done.fire('click');
+  assert.equal(done.attributes['data-completed'],'true');
+  done.querySelector('.task-toggle').fire('click');
   assert.equal(saved(ui)[0].completed,false);
   ui.byClass('next-week')[0].fire('click'); ui.flush();
   ui.byClass('next-week')[0].fire('click'); ui.flush();
@@ -258,7 +261,7 @@ test('Kaydetme hatasında taslak ve eski görevler kaybolmaz', () => {
   values.set=()=>{throw new Error('QuotaExceededError');};
   ui.add(ui.byClass('add')[3],'Kaydedilemeyen taslak');
   assert.equal(ui.byClass('task').length,1);
-  assert.equal(ui.byClass('editor')[0].children[1].value,'Kaydedilemeyen taslak');
+  assert.equal(ui.byClass('editor')[0].children[0].value,'Kaydedilemeyen taslak');
   assert.equal(ui.notice.hidden,false);
 });
 
@@ -287,7 +290,7 @@ test('Başarısız tamamlama depodaki veriyi ve devreden sayacını değiştirme
   values.set=()=>{throw new Error('QuotaExceededError');};
   clickTask(ui,'old');
   assert.equal(values.get(storage.storageKey('/haftalik/')),before);
-  assert.equal(rows(ui,'carry-tasks')[0].children[0].attributes['aria-pressed'],'false');
+  assert.equal(rows(ui,'carry-tasks')[0].children[0].attributes['data-completed'],'false');
   assert.match(ui.byClass('carry-title')[0].textContent,/\(1\)/);
   assert.equal(ui.notice.hidden,false);
 });
@@ -295,7 +298,7 @@ test('Başarısız tamamlama depodaki veriyi ve devreden sayacını değiştirme
 test('IME, Escape ve odak kaybı mevcut yerinde yazma davranışını korur', () => {
   const ui=boot();
   ui.byClass('add')[3].fire('click');
-  let input=ui.byClass('editor')[0].children[1];
+  let input=ui.byClass('editor')[0].children[0];
   input.value='Türkçe taslak';
   input.fire('compositionstart');
   input.parent.fire('submit');
@@ -306,7 +309,7 @@ test('IME, Escape ve odak kaybı mevcut yerinde yazma davranışını korur', ()
   assert.equal(ui.byClass('editor').length,0);
   assert.equal(ui.values.size,0);
   ui.byClass('add')[3].fire('click');
-  input=ui.byClass('editor')[0].children[1];input.value='Odak kaybında kaydet';
+  input=ui.byClass('editor')[0].children[0];input.value='Odak kaybında kaydet';
   ui.app.focus();ui.flush();
   assert.equal(saved(ui).length,1);
   assert.equal(saved(ui)[0].text,'Odak kaybında kaydet');
@@ -314,7 +317,7 @@ test('IME, Escape ve odak kaybı mevcut yerinde yazma davranışını korur', ()
 
 test('Ortak formdaki Liste düğmesi kaydetmez; iki formda da aynı kayıt/iptal korumasını kullanır', () => {
   const ui=boot();ui.byClass('add')[3].fire('click');
-  const input=ui.byClass('editor')[0].children[1];
+  const input=ui.byClass('editor')[0].children[0];
   ui.byClass('edit-list')[0].fire('click');ui.flush();
   assert.equal(input.value,'• ');assert.equal(ui.values.size,0);
   input.value='• Süt';input.setSelectionRange(5,5);
@@ -325,6 +328,30 @@ test('Ortak formdaki Liste düğmesi kaydetmez; iki formda da aynı kayıt/iptal
   editTask(ui,original.id,original.text);ui.byClass('edit-list')[0].fire('click');ui.flush();
   assert.deepEqual(saved(ui)[0],original);
   ui.byClass('edit-cancel')[0].fire('click');assert.deepEqual(saved(ui)[0],original);
+});
+
+test('Ayrılış iki formu eşzamanlı kaydedip kapatır; visibility/pagehide ikinci kayıt oluşturmaz', () => {
+  const ui=boot();ui.byClass('add')[3].fire('click');
+  ui.byClass('editor')[0].children[0].value='Ayrılırken\nkorunan metin';
+  let writes=0;const set=ui.values.set.bind(ui.values);ui.values.set=(k,v)=>{writes++;return set(k,v);};
+  ui.document.hidden=true;ui.document.handlers.visibilitychange();ui.listeners.pagehide();
+  assert.equal(saved(ui).length,1);assert.equal(writes,1);assert.equal(ui.byClass('editor').length,0);
+  const original=saved(ui)[0];editTask(ui,original.id,'Düzenlenen metin');
+  ui.listeners.pagehide();ui.document.handlers.visibilitychange();
+  assert.equal(writes,2);assert.equal(ui.byClass('task-edit').length,0);
+  assert.deepEqual(saved(ui)[0],{...original,text:'Düzenlenen metin'});
+});
+
+test('Ayrılışta boş yeni görev kapanır; boş düzenleme veya kota hatası eski veriyi korur', () => {
+  const ui=boot(stored([task('today','2026-11-12')]));
+  ui.byClass('add')[3].fire('click');ui.listeners.pagehide();
+  assert.equal(saved(ui).length,1);assert.equal(ui.byClass('editor').length,0);
+  editTask(ui,'today','   ');ui.listeners.pagehide();
+  assert.equal(saved(ui)[0].text,'today');assert.equal(ui.byClass('task-edit').length,1);
+  ui.byClass('task-edit')[0].children[0].value='Kota taslağı';
+  ui.values.set=()=>{throw new Error('QuotaExceededError');};ui.listeners.pagehide();
+  assert.equal(saved(ui)[0].text,'today');assert.equal(ui.byClass('task-edit')[0].children[0].value,'Kota taslağı');
+  assert.equal(ui.notice.hidden,false);
 });
 
 test('Gün sayaçları asıl tarihe göre anında güncellenir, devredenler bugüne eklenmez', () => {
@@ -343,7 +370,7 @@ test('Gün sayaçları asıl tarihe göre anında güncellenir, devredenler bug�
 test('Çok satırlı yeni görev: Enter/submit kaydetmez, Kaydet tek kayıt oluşturur', () => {
   const ui=boot();
   ui.byClass('add')[3].fire('click');
-  const form=ui.byClass('editor')[0], input=form.children[1];
+  const form=ui.byClass('editor')[0], input=form.children[0];
   assert.equal(input.tagName,'textarea');
   input.value='Alışveriş yapılacak\nSüt\nEkmek\nYumurta';
   input.fire('keydown',{key:'Enter'});form.fire('submit');ui.flush();
@@ -359,7 +386,7 @@ test('Çok satırlı yeni görev: Enter/submit kaydetmez, Kaydet tek kayıt olu�
 test('Form içindeki İptal odağı veya Safari pointer odağı taslağı kaydetmez', () => {
   for (const pointer of [false,true]) {
     const ui=boot();ui.byClass('add')[3].fire('click');
-    const form=ui.byClass('editor')[0], input=form.children[1];
+    const form=ui.byClass('editor')[0], input=form.children[0];
     input.value='Kaydedilmeyecek\ntaslak';
     const cancel=ui.byClass('edit-cancel')[0];
     if (pointer) {
@@ -375,7 +402,7 @@ test('Form içindeki İptal odağı veya Safari pointer odağı taslağı kaydet
 
 test('Yeni görev ve düzenleme yalnız form dışına çıkınca otomatik kaydedilir', () => {
   const ui=boot();ui.byClass('add')[3].fire('click');
-  ui.byClass('editor')[0].children[1].value='Bir\nİki';
+  ui.byClass('editor')[0].children[0].value='Bir\nİki';
   ui.app.focus();ui.flush();
   const original=saved(ui)[0];
   editTask(ui,original.id);
@@ -400,7 +427,7 @@ test('Otomatik kayıt hatası taslağı korur; İptal eski veriyi korur; IME bit
   ui.byClass('edit-cancel')[0].focus();ui.flush();ui.byClass('edit-cancel')[0].fire('click');
   assert.equal(saved(ui)[0].text,'today');
   values.set=set;
-  ui.byClass('add')[3].fire('click');input=ui.byClass('editor')[0].children[1];
+  ui.byClass('add')[3].fire('click');input=ui.byClass('editor')[0].children[0];
   input.value='IME\nmetni';input.fire('compositionstart');ui.app.focus();ui.flush();
   assert.equal(saved(ui).length,1);
   input.fire('compositionend');ui.flush();
@@ -497,10 +524,10 @@ test('Günlük görünüm kararlı gruplar; tamamlama/geri alma kalıcı sıray�
   const ui=boot(stored(records));
   const visible=()=>ui.byClass('daily-tasks')[3].children.map(row=>row.children[0].attributes['data-task-id']);
   assert.deepEqual(visible(),['A','C','B','D']);
-  ui.byClass('daily-tasks')[3].querySelector('[data-task-id="A"]').fire('click');
+  ui.byClass('daily-tasks')[3].querySelector('[data-task-id="A"]').querySelector('.task-toggle').fire('click');
   assert.deepEqual(visible(),['C','A','B','D']);
   assert.deepEqual(saved(ui).map(t=>t.id),records.map(t=>t.id));
-  ui.byClass('daily-tasks')[3].querySelector('[data-task-id="B"]').fire('click');
+  ui.byClass('daily-tasks')[3].querySelector('[data-task-id="B"]').querySelector('.task-toggle').fire('click');
   assert.deepEqual(visible(),['B','C','A','D']);
   assert.equal(ui.byClass('day-count')[3].textContent,'2/4 tamamlandı');
   assert.equal(ui.byClass('progress-fill')[0].style.width,'50%');

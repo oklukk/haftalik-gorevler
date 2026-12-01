@@ -130,7 +130,7 @@ def check_forms(browser, url, mobile):
     page.reload();page.evaluate('navigator.serviceWorker.ready')
     label=page.locator(f'.today [data-task-id="{new["id"]}"] .task-text')
     expect(label).to_have_text(changed['text'])
-    activate(f'.today [data-task-id="{new["id"]}"]');activate(f'.today [data-task-id="{new["id"]}"]')
+    activate(f'.today [data-task-id="{new["id"]}"] .task-toggle');activate(f'.today [data-task-id="{new["id"]}"] .task-toggle')
     assert next(t for t in stored() if t['id']==new['id'])==changed
     # Date changes keep the same multiline record; move it back for the backup.
     for date in ['2026-11-13','2026-11-12']:
@@ -187,10 +187,10 @@ def check_lists(browser,url,mobile):
             assert boxes[0]['x']<boxes[1]['x']<boxes[2]['x'] and len({b['y'] for b in boxes})==1
             assert field.evaluate('(n)=>getComputedStyle(n).fontSize')=='16px'
             if width==390: page.locator(f'.{kind}').screenshot(path=f'/tmp/haftalik-bullet-{kind}.png')
-        # Empty Backspace exits without a spare line; next Enter stays plain.
+        # Empty Backspace returns to the preceding bullet, re-enabling continuation.
         field.press('Backspace');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta')
-        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','false')
-        field.press('Enter');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta\n')
+        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
+        field.press('Enter');expect(field).to_have_value('Alışveriş\n• Süt\n• Ekmek\n• Yumurta\n• ')
         activate('.edit-cancel');assert stored()==baseline and page.evaluate('writes')==0
         # Pointer taps retain the pre-tap caret, including a split mid-line.
         field=open_form(kind);field.fill('Başlık\nSütEkmek');field.press('Home')
@@ -200,8 +200,8 @@ def check_lists(browser,url,mobile):
         field.press('Enter');expect(field).to_have_value('Başlık\n• Süt\n• Ekmek')
         activate('.edit-list');expect(field).to_have_value('Başlık\n• Süt\nEkmek')
         field.press('ArrowUp');field.press('End')
-        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','false')
-        field.press('Enter');expect(field).to_have_value('Başlık\n• Süt\n\nEkmek')
+        expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
+        field.press('Enter');expect(field).to_have_value('Başlık\n• Süt\n• \nEkmek')
         activate('.edit-cancel');assert stored()==baseline
         # Keyboard activation of List is safe inside the same form.
         field=open_form(kind);field.fill('Süt');field.press('Tab')
@@ -227,7 +227,8 @@ def check_lists(browser,url,mobile):
         client=context.new_cdp_session(page)
         client.send('Input.insertText',{'text':'Süt\nEkmek'})
         expect(field).to_have_value('• Süt\nEkmek')
-        field.press('Enter');expect(field).to_have_value('• Süt\nEkmek\n• ')
+        field.press('Enter');expect(field).to_have_value('• Süt\nEkmek\n')
+        activate('.edit-list')
         for index in range(15): field.type(f'Uzun görev {index}');field.press('Enter')
         metrics=field.evaluate('(n)=>({height:n.clientHeight,scroll:n.scrollTop,total:n.scrollHeight})')
         assert metrics['height']<=220 and metrics['scroll']>0,metrics
@@ -244,7 +245,7 @@ def check_lists(browser,url,mobile):
     page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError");};}')
     activate('.edit-save');expect(field).to_have_value(text);assert stored()==baseline
     expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
-    page.evaluate('() => {Storage.prototype.setItem=function(k,v){writes++;return originalSet.call(this,k,v);};}')
+    page.evaluate('(key) => {Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};}',KEY)
     activate('.edit-save');assert page.evaluate('writes')==1
     new=stored()[-1];assert new['text']==text and set(new)=={'id','date','text','completed'}
     assert stored()[:-1]==baseline

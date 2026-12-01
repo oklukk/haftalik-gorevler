@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = 'd4d262a31caf69faf9964f42048a27b646ea8379'
+BASELINE = 'd3c8689'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -67,22 +67,22 @@ def interactions(browser,url):
                 else:page.mouse.move(source['x'],source['y']);page.mouse.down()
                 page.wait_for_timeout(hold)
                 expect(row(id)).to_have_class('task-row is-dragging')
-                control(id).dispatch_event('click',{'detail':0})
+                control(id).locator('.task-edit-target').dispatch_event('click',{'detail':0})
                 assert stored()==before and writes()==count
                 if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                 else:page.mouse.up()
                 # Legacy MouseEvents and mismatched IDs/detail=0 all belong to the
                 # consumed gesture, and repeated compatibility events stay blocked.
-                control(id).evaluate('(n)=>{n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}));n.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:999,detail:1}));n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));}')
+                control(id).locator('.task-edit-target').evaluate('(n)=>{n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}));n.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:999,detail:1}));n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));}')
                 assert stored()==before and writes()==count,(mode,id,hold)
                 expect(page.locator('.is-dragging,.drag-peer')).to_have_count(0)
                 assert row(id).evaluate('(n)=>n.style.transform')==''
                 expected=not next(t['completed'] for t in json.loads(before) if t['id']==id)
-                if mode=='touch':control(id).tap()
-                else:control(id).click()
+                if mode=='touch':control(id).locator('.task-toggle').tap()
+                else:control(id).locator('.task-toggle').click()
                 assert next(t['completed'] for t in json.loads(stored()) if t['id']==id)==expected
-                if mode=='touch':control(id).tap()
-                else:control(id).click()
+                if mode=='touch':control(id).locator('.task-toggle').tap()
+                else:control(id).locator('.task-toggle').click()
                 assert json.loads(stored())==json.loads(before)
     # Cancellation before the hold threshold must also reject trailing clicks.
     align();source=point(control('A'));before=stored();count=writes()
@@ -100,14 +100,14 @@ def interactions(browser,url):
     # Explicit keyboard activation remains valid even after a consumed hold.
     align();source=point(control('A'))
     page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(450);page.mouse.up()
-    control('A').press('Enter');expect(control('A')).to_have_attribute('aria-pressed','true')
-    control('A').press('Space');expect(control('A')).to_have_attribute('aria-pressed','false')
+    control('A').locator('.task-toggle').press('Enter');expect(control('A')).to_have_attribute('data-completed','true')
+    control('A').locator('.task-toggle').press('Space');expect(control('A')).to_have_attribute('data-completed','false')
     # Pointer focus never carries the previous keyboard outline to replacements.
-    for target in [control('A'),page.locator('.today .day-title')]:
+    for target in [control('A').locator('.task-toggle'),page.locator('.today .day-title')]:
         target.tap();assert target.evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
     page.locator('.today .day-title').tap()
-    control('A').tap()  # Restore the completion changed by the pointer-focus check.
-    expect(control('A')).to_have_attribute('aria-pressed','false')
+    control('A').locator('.task-toggle').tap()  # Restore the completion changed by the pointer-focus check.
+    expect(control('A')).to_have_attribute('data-completed','false')
     control('A').locator('..').locator('.task-more').tap()
     assert page.locator('.task-sheet-close').evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
     page.locator('.task-sheet-close').tap()

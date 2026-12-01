@@ -58,8 +58,8 @@ def check_order(browser, url):
     start(task('D'));move(task('B'));end()
     assert ids()==['E','D','A','B','C','past','friday'] and writes()==2
     # A short real tap toggles without rewriting the manual order; undo restores it.
-    task('C').tap();assert visible()==['E','A','D','B','C']
-    task('C').tap();assert visible()==['E','A','C','D','B']
+    task('C').locator('.task-toggle').tap();assert visible()==['E','A','D','B','C']
+    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
     assert ids()==['E','D','A','B','C','past','friday']
     before=stored();count=writes()
     # Invalid cross-group and cross-date drops do not write, toggle, or duplicate.
@@ -120,8 +120,8 @@ def check_order(browser, url):
         if width==390:
             start(task('C'),hold=False);page.wait_for_timeout(450)
             expect(page.locator('.is-dragging')).to_have_count(0);end()
-            # Leaving the whole edit form now autosaves; the held row must
-            # neither drag nor toggle while that draft is being completed.
+            # Leaving the old form autosaves it; the consumed hold must not
+            # drag, edit or toggle the task under the pointer.
             expect(edit).to_have_count(0)
             assert stored()==[{**t, 'text':'Korunan düzenleme taslağı'} if t['id']=='A' else t for t in before]
             before=stored()
@@ -129,7 +129,7 @@ def check_order(browser, url):
         if width==390:page.locator('.task-edit').screenshot(path='/tmp/haftalik-order-edit-input.png')
         page.locator('.edit-cancel').tap()
     # Keyboard alternative stays invisible in the normal UI and persists as well.
-    task('C').focus();page.keyboard.press('Alt+ArrowUp')
+    task('C').locator('.task-edit-target').focus();page.keyboard.press('Alt+ArrowUp')
     assert visible()==['E','C','A','D','B']
     # Actual mouse Pointer Events support the same hold/drop interaction.
     page.locator('.today').evaluate('(n)=>n.scrollIntoView({block:"start",behavior:"instant"})');page.wait_for_timeout(80)
