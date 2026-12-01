@@ -1,4 +1,4 @@
-import { dailyOrder, moveInGroup } from './task-order.js';
+import { createSessionOrder } from './task-order.js';
 import { setupTaskDrag } from './drag-order.js';
 import { setupBulletList } from './bullet-list.js';
 import { createDraftJournal, draftRecovery } from './drafts.js';
@@ -23,6 +23,8 @@ const dayLists = new Map();
 const daySections = new Map();
 // View state only: no duplicate task records or changes to original dates.
 const retainedCompleted = new Set();
+const sessionOrder = createSessionOrder();
+let orderResetPending = false;
 let carryOpen = true;
 let header, todayButton, carryHost;
 let framePending = false;
@@ -30,6 +32,13 @@ let settings;
 let holdEditor = false;
 let taskDrag;
 let taskDialog, menuOpener, menuScroll = 0, menuLocked = false;
+let menuSequence = 0, copyTimer;
+const copyNotice = document.createElement('p');
+copyNotice.className = 'copy-notice'; copyNotice.hidden = true;
+copyNotice.setAttribute('aria-hidden', 'true'); document.body.append(copyNotice);
+// Keep the live region in the accessibility tree, including between notices.
+const copyAnnouncement = document.createElement('p'); copyAnnouncement.className = 'sr-only copy-announcement';
+copyAnnouncement.setAttribute('role', 'status'); document.body.append(copyAnnouncement);
 
 function showNotice(message) {
   notice.textContent = message;
@@ -46,6 +55,7 @@ function persist(next) {
   try {
     saveTasks(localStorage, key, next);
     tasks = next;
+    sessionOrder.sync(tasks);
     notice.hidden = true;
     return true;
   } catch {
@@ -164,6 +174,7 @@ function draftNeedsReview() {
 }
 function leavePage() {
   taskDrag?.cancel();
+  sessionOrder.clear(); orderResetPending = true; retainedCompleted.clear();
   if (!editor) return;
   checkpointDraft();
   // The visible value is saved synchronously even if an IME is still ending.
@@ -260,6 +271,7 @@ function beginEdit(id, row, carry) {
 }
 function releaseTaskMenu(restoreFocus = true) {
   if (!menuLocked) return;
+  menuSequence++;
   menuLocked = false;
   document.body.style.position = ''; document.body.style.top = ''; document.body.style.width = '';
   window.scrollTo({ top: menuScroll, behavior: 'instant' });
@@ -289,13 +301,15 @@ function openTaskMenu(id, source, carry) {
   menuOpener = source; menuScroll = window.scrollY; menuLocked = true; holdEditor = true;
   document.body.style.position = 'fixed'; document.body.style.top = `-${menuScroll}px`; document.body.style.width = '100%';
   function render(mode = 'menu') {
+    const sequence = ++menuSequence;
     taskDialog.replaceChildren();
-    const title = element('h2', '', mode === 'delete' ? 'Görev silinsin mi?' : mode === 'date' ? 'Tarihini Değiştir' : 'Görev işlemleri');
+    const title = element('h2', '', mode === 'delete' ? 'Görev silinsin mi?' : mode === 'date' ? 'Tarihini Değiştir' : mode === 'copy' ? 'Görevi Kopyala' : 'Görev işlemleri');
     title.id = 'task-sheet-title';
     const close = button('task-sheet-close', undefined, 'Görev işlemlerini kapat');
     close.append(icon('x', document)); close.addEventListener('click', () => closeTaskMenu());
     const heading = element('div', 'sheet-heading'); heading.append(title, close);
     const description = element('p', 'selected-task', task.text);
+    description.hidden = mode === 'copy';
     taskDialog.append(heading, description);
     const status = element('p', 'task-menu-status'); status.setAttribute('role', 'status');
     if (mode === 'menu') {
@@ -306,6 +320,25 @@ function openTaskMenu(id, source, carry) {
           const host = carry ? carryHost : dayLists.get(task.date);
           const control = host?.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
           if (control) beginEdit(id, control.parentElement, carry);
+        }],
+        ['copy', 'Görevi Kopyala', 'task-copy-action', async event => {
+          const action = event.currentTarget; action.disabled = true;
+          clearTimeout(copyTimer); copyNotice.hidden = true; copyNotice.textContent = '';
+          copyAnnouncement.textContent = '';
+          try {
+            // Invoke directly in this user gesture; do not query permissions or
+            // transform the task's literal text before handing it to the OS.
+            await navigator.clipboard.writeText(task.text);
+            if (!taskDialog.open || sequence !== menuSequence) return;
+            closeTaskMenu();
+            clearTimeout(copyTimer); copyNotice.hidden = false;
+            copyNotice.textContent = 'Görev metni kopyalandı.';
+            copyAnnouncement.textContent = copyNotice.textContent;
+            copyTimer = setTimeout(() => { copyNotice.hidden = true; copyNotice.textContent = ''; }, 3500);
+          } catch {
+            if (!taskDialog.open || sequence !== menuSequence) return;
+            render('copy');
+          } finally { action.disabled = false; }
         }],
         ['calendar', 'Tarihini Değiştir', 'task-date-action', () => render('date')],
         ['trash', 'Görevi Sil', 'task-delete-action', () => render('delete')]
@@ -327,6 +360,15 @@ function openTaskMenu(id, source, carry) {
       const cancel = button('task-date-cancel', 'İptal'); cancel.addEventListener('click', () => closeTaskMenu());
       const controls = element('div', 'dialog-actions'); controls.append(cancel, apply);
       taskDialog.append(label, input, controls);
+    } else if (mode === 'copy') {
+      status.id = 'task-copy-status'; status.setAttribute('role', 'alert');
+      status.textContent = 'Panoya kopyalanamadı. Metni seçip cihazınızın Kopyala işlemini kullanabilirsiniz.';
+      const input = element('textarea', 'task-copy-text'); input.readOnly = true; input.value = task.text;
+      input.setAttribute('aria-label', 'Elle kopyalanacak görev metni');
+      input.setAttribute('aria-describedby', status.id);
+      const back = button('task-menu-action task-copy-back', 'Görev menüsüne dön');
+      back.addEventListener('click', () => { render(); taskDialog.querySelector('.task-copy-action').focus({ preventScroll: true }); });
+      taskDialog.append(input, back);
     } else {
       taskDialog.append(element('p', 'delete-warning', 'Bu görev kalıcı olarak silinecek.'));
       const cancel = button('task-delete-cancel', 'Vazgeç'); cancel.addEventListener('click', () => closeTaskMenu());
@@ -423,12 +465,13 @@ function renderCarryover() {
   body.append(list);
   carryHost.append(heading, body);
 }
-function refreshTasks() {
+function refreshTasks(preserveEditor = false) {
   taskDrag?.cancel();
+  const focused = preserveEditor && document.activeElement === editor?.input ? editor.input : null;
   for (const [date, list] of dayLists) {
-    list.replaceChildren();
+    const editingRow = preserveEditor && editor?.kind === 'edit' ? [...list.children].find(row => row.contains(editor.input)) : null;
     const daily = tasks.filter(task => task.date === date);
-    dailyOrder(daily).forEach(task => list.append(taskRow(task)));
+    list.replaceChildren(...sessionOrder.order(daily, date).map(task => editingRow && task.id === editor.taskId ? editingRow : taskRow(task)));
     const progress = daySections.get(date).querySelector('.day-progress');
     if (progress) {
       const percent = daily.length ? daily.filter(task => task.completed).length / daily.length * 100 : 0;
@@ -438,7 +481,8 @@ function refreshTasks() {
     }
     daySections.get(date).querySelector('.day-count').textContent = daily.length ? `${daily.filter(task => task.completed).length}/${daily.length} tamamlandı` : 'Görev yok';
   }
-  renderCarryover();
+  if (!(preserveEditor && editor?.kind === 'edit' && carryHost?.contains(editor.input))) renderCarryover();
+  focused?.focus({ preventScroll: true });
   scheduleVisibility();
 }
 function currentWeek() { return dateKey(selectedWeek) === dateKey(weekDays(parseDate(visibleToday))[0]); }
@@ -630,21 +674,29 @@ document.addEventListener('keydown', event => {
   }
 }, true);
 document.addEventListener('selectionchange', () => editor?.syncList());
-document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(); else refreshDate(); });
+function resumePage() {
+  if (orderResetPending) {
+    orderResetPending = false; sessionOrder.clear();
+    const y = window.scrollY; refreshTasks(true); window.scrollTo({ top: y, behavior: 'instant' });
+  }
+  refreshDate();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(); else resumePage(); });
 window.addEventListener('pagehide', leavePage);
-window.addEventListener('pageshow', refreshDate);
+window.addEventListener('pageshow', resumePage);
 setInterval(refreshDate, 30_000);
 taskDrag = setupTaskDrag({
   root: app,
   getTasks: () => tasks,
   canStart: () => canWrite && !editor && !taskDialog?.open && !settings?.isOpen(),
   drop: (id, target, after) => {
-    const next = moveInGroup(tasks, id, target, after);
+    const next = sessionOrder.move(tasks, id, target, after);
     if (next === tasks) return true;
     if (!persist(next)) {
       showNotice('Sıralama kaydedilemedi. Önceki görev sırası korundu.');
       return false;
     }
+    sessionOrder.acceptMove(tasks, id);
     refreshTasks();
     dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-edit-target')?.focus({ preventScroll: true });
     return true;

@@ -32,6 +32,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       entry.row.classList.remove('is-dragging', 'drag-peer');
       entry.row.style.transform = entry.transform;
       entry.row.style.backgroundColor = entry.background;
+      entry.row.style.clipPath = entry.clip;
     }
     if (!state.active) return;
     if (commit && state.target && state.snapshot === getTasks()) {
@@ -45,15 +46,21 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
     const top = state.y + window.scrollY - state.grabY;
     state.row.style.transform = `translate3d(0, ${top - state.source.top}px, 0) scale(1.006)`;
     const headerBottom = root.querySelector('.page-header').getBoundingClientRect().bottom;
-    const valid = state.x >= state.left && state.x <= state.right && state.y >= headerBottom &&
-      y >= state.rows[0].top && y <= state.rows.at(-1).top + state.rows.at(-1).height;
+    const hit = state.allRows.find(entry => y >= entry.top && y <= entry.top + entry.height);
+    const valid = state.x >= state.left && state.x <= state.right && state.y >= headerBottom && hit?.completed === state.completed;
     state.target = null;
     const others = state.rows.filter(entry => entry !== state.source);
-    const destination = valid ? others.filter(entry => top + state.source.height / 2 > entry.top + entry.height / 2).length : state.index;
+    const destination = valid ? others.filter(entry => y > entry.top + entry.height / 2).length : state.index;
     const sequence = [...others]; sequence.splice(destination, 0, state.source);
     let cursor = state.rows[0].top;
-    for (const entry of sequence) {
-      if (entry !== state.source) entry.row.style.transform = `translate3d(0, ${cursor - entry.top}px, 0)`;
+    for (const [index, entry] of sequence.entries()) {
+      const slot = state.rows[index];
+      if (entry !== state.source) {
+        entry.row.style.transform = `translate3d(0, ${(state.mixed ? slot.top : cursor) - entry.top}px, 0)`;
+        // Mixed groups keep their other slots fixed. Taller moving peers are
+        // clipped only during this preview, never overlaid on the other group.
+        if (state.mixed) entry.row.style.clipPath = `inset(0 0 ${Math.max(0, entry.height - slot.height)}px 0)`;
+      }
       cursor += entry.height;
     }
     if (valid) {
@@ -116,13 +123,15 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       if (!state.eligible) return;
       if (!canStart() || state.snapshot !== getTasks() || !control.isConnected) { cancel(); return; }
       state.active = true;
-      state.rows = [...state.list.children].flatMap(row => {
+      state.allRows = [...state.list.children].flatMap(row => {
         const item = row.querySelector('.task');
-        if (!item || item.getAttribute('data-completed') !== String(task.completed)) return [];
+        if (!item) return [];
         const rect = row.getBoundingClientRect();
-        return [{ row, id: item.getAttribute('data-task-id'), top: rect.top + window.scrollY, height: rect.height,
-          transform: row.style.transform, background: row.style.backgroundColor }];
+        return [{ row, id: item.getAttribute('data-task-id'), completed: item.getAttribute('data-completed') === 'true', top: rect.top + window.scrollY, height: rect.height,
+          transform: row.style.transform, background: row.style.backgroundColor, clip: row.style.clipPath }];
       });
+      state.rows = state.allRows.filter(entry => entry.completed === task.completed);
+      state.mixed = state.rows.some((entry, index) => index && state.allRows.indexOf(entry) !== state.allRows.indexOf(state.rows[index - 1]) + 1);
       state.source = state.rows.find(entry => entry.id === state.id);
       state.index = state.rows.indexOf(state.source);
       const rect = state.row.getBoundingClientRect();
@@ -161,7 +170,11 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
     event.preventDefault(); cancel();
     const tasks = getTasks(), source = tasks.find(task => task.id === control.getAttribute('data-task-id'));
     if (!source) return;
-    const group = tasks.filter(task => task.date === source.date && task.completed === source.completed);
+    const group = [...control.closest('.daily-tasks').children].flatMap(row => {
+      const id = row.querySelector('.task')?.getAttribute('data-task-id');
+      const task = tasks.find(task => task.id === id);
+      return task?.date === source.date && task.completed === source.completed ? [task] : [];
+    });
     const target = group[group.findIndex(task => task.id === source.id) + (event.key === 'ArrowUp' ? -1 : 1)];
     if (target) announce(drop(source.id, target.id, event.key === 'ArrowDown') === false ? 'Sıralama kaydedilemedi.' : 'Görev sırası güncellendi.');
   });

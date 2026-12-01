@@ -1,5 +1,5 @@
 // Increase VERSION whenever an app-shell file changes.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const PREFIX = `haftalik-gorevler:${self.registration.scope}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const SHELL = [

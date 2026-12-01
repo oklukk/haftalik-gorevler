@@ -15,6 +15,13 @@ class Node {
 const doc={createElement:tag=>new Node(tag)};
 const all=(node,tag)=>[...(node.tagName===tag?[node]:[]),...node.children.flatMap(child=>all(child,tag))];
 
+test('Yalnız Liste yardım yanıtı güncel boş madde davranışını Türkçe açıklar',()=>{
+ const [question,answer]=INFORMATION.help.questions[2];
+ assert.equal(question,'Liste özelliği nasıl kullanılır?');
+ assert.equal(answer,"Görev eklerken veya düzenlerken • Liste butonuyla bulunduğunuz satırı maddeli listeye dönüştürebilirsiniz. Maddeli satırda Enter'a basarak yeni madde oluşturabilirsiniz. Boş bir maddede Enter'a, silme tuşuna veya Liste butonuna bastığınızda madde işareti kaldırılır; imleç aynı satırda kalır. Liste butonuna tekrar basarak maddelendirmeyi yeniden açabilirsiniz. Normal satırlarda Enter yalnızca yeni satır oluşturur.");
+ assert(!answer.includes('Backspace'));
+});
+
 test('Statik gizlilik HTML’i ortak içerikten üretilir; JS veya görev deposu gerekmez',()=>{
  const html=fs.readFileSync(new URL('../privacy.html',import.meta.url),'utf8');
  assert.equal(html,privacyDocument(),'information.js değiştiyse node scripts/build-privacy.mjs çalıştırın');

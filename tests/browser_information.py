@@ -59,7 +59,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.8.1')
+                expect(page.locator('.info-document')).to_contain_text('1.9.0')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
                 expect(page.locator('.info-document a')).to_have_attribute('href','https://github.com/oklukk/haftalik-gorevler')
                 assert page.locator('a[href^="mailto:"]').count()==0
@@ -97,6 +97,7 @@ def check_information(browser,url):
     page.locator('.settings-button').evaluate('(n)=>n.focus({preventScroll:true})')
     app_y=page.evaluate('scrollY');assert app_y>0
     page.keyboard.press('Enter')
+    page.locator('.app-version').scroll_into_view_if_needed()
     entry=page.locator('.information-about');entry.scroll_into_view_if_needed()
     menu_y=page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop');assert menu_y>0
     entry.click();page.locator('.sheet-back').click()
