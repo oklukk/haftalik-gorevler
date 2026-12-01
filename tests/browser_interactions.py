@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = 'a0c052e'
+BASELINE = '5ae4217'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -31,25 +31,58 @@ def load(browser,url,width=390,mobile=True):
 
 def compare_normal(browser,before,after):
     for width in [320,375,390,412]:
-        pictures=[];panels=[]
+        pictures=[];panels=[];settings_pictures=[];day_layouts=[]
         for name,url in [('before',before),('after',after)]:
             context,page=load(browser,url,width)
             page.evaluate('scrollTo(0,0)');page.wait_for_timeout(80)
-            pictures.append(page.screenshot(path=f'/tmp/haftalik-normal-{name}-{width}.png'))
+            page.screenshot(path=f'/tmp/haftalik-normal-{name}-{width}.png')
+            day_layouts.append(page.locator('.day').evaluate_all('''nodes=>{
+              const top=nodes[0].getBoundingClientRect().top;
+              return nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y-top,w:r.width,h:r.height};});
+            }'''))
+            # Compare every day/task pixel independently of the intentional
+            # header offset. Hide only fixed overlays while capturing sections.
+            overlays=page.locator('.page-header,.app-heading,.today-button')
+            overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="hidden")')
+            # Normalize only the intentionally changed header's flow offset.
+            # Matching document coordinates avoids SVG raster-rounding noise;
+            # all day geometry above was recorded before this capture adjustment.
+            page.locator('.day').first.evaluate('''first=>{
+              const n=document.createElement('div');n.id='capture-origin';
+              n.style.height=(512-first.getBoundingClientRect().top-scrollY)+'px';
+              first.before(n);
+            }''')
+            # Equal screen coordinates also avoid fractional SVG raster phases.
+            # A test-only spacer lets the last section reach the same coordinate.
+            page.evaluate('''()=>{const n=document.createElement('div');n.id='capture-spacer';n.style.height=innerHeight+'px';document.body.append(n);}''')
+            sections=[]
+            for index,day in enumerate(page.locator('.day').all()):
+                day.evaluate('(n)=>scrollTo({top:n.getBoundingClientRect().top+scrollY,behavior:"instant"})')
+                page.wait_for_timeout(50)
+                sections.append(day.screenshot(path=f'/tmp/header-day-{name}-{width}-{index}.png'))
+            pictures.append(sections)
+            page.locator('#capture-spacer').evaluate('(n)=>n.remove()')
+            page.locator('#capture-origin').evaluate('(n)=>n.remove()')
+            overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="")')
             page.locator('.settings-button').tap()
-            # Only the requested Settings header/sections/version layout differs.
+            # The Settings panel is unchanged; only its version text differs.
             page.screenshot(path=f'/tmp/haftalik-settings-{name}-{width}.png')
+            page.locator('#app').evaluate('(n)=>n.style.visibility="hidden"')
+            settings_pictures.append(page.locator('.settings-sheet').screenshot(mask=[page.locator('.app-version')]))
+            page.locator('#app').evaluate('(n)=>n.style.visibility=""')
             panels.append(page.evaluate("""() => {
               const box=document.querySelector('.settings-sheet').getBoundingClientRect();
               return ['.export-backup','.import-backup','.check-updates'].map(selector=>{
                 const node=document.querySelector(selector),r=node.getBoundingClientRect(),s=getComputedStyle(node);
-                return {x:r.x-box.x,w:r.width,h:r.height,font:s.fontSize,line:s.lineHeight};
+                return {x:r.x-box.x,y:r.y-box.y,w:r.width,h:r.height,font:s.fontSize,line:s.lineHeight};
               });
             }"""))
             context.close()
-        assert pictures[0]==pictures[1],f'Normal görünüm değişti: {width}'
+        assert pictures[0]==pictures[1],f'Gün/görev görünümü değişti: {width}'
+        assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
         assert panels[0]==panels[1],f'Mevcut Ayarlar kontrolleri değişti: {width}'
-    print('PASS: exact before/after main screenshot equality at 320/375/390/412 px; Settings option controls keep their sizes and typography; requested header/sections/version layout documented')
+        assert settings_pictures[0]==settings_pictures[1],f'Ayarlar paneli değişti: {width}'
+    print('PASS: all day/task section pixels and Settings panel equal at 320/375/390/412 px (version masked); intentional main header evaluated separately')
 
 
 def interactions(browser,url):

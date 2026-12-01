@@ -91,6 +91,14 @@ const clickTask = (ui,id,within='carry-tasks') => {
   control.querySelector('.task-toggle').fire('click');
 };
 
+test('Ortak başlık marka satırı ve hafta gezinmesini aynı header içinde tutar',()=>{
+ const ui=boot(),header=ui.byClass('page-header')[0];
+ assert.deepEqual(header.children.map(node=>node.className),['app-heading','week-nav']);
+ assert.equal(ui.byClass('app-heading')[0].parentElement,header);
+ assert.equal(ui.byClass('app-title')[0].textContent,'Haftalık Görevler');
+ assert.equal(ui.byClass('settings-button')[0].attributes['aria-haspopup'],'dialog');
+});
+
 test('Tek ekran: bağımsız günler, ilk durumlar, ekleme, boş girdi ve kalıcılık', () => {
   const ui=boot();
   assert.equal(ui.byClass('day').length,7);

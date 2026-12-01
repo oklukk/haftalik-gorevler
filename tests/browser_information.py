@@ -59,7 +59,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.9.0')
+                expect(page.locator('.info-document')).to_contain_text('1.10.0')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
                 expect(page.locator('.info-document a')).to_have_attribute('href','https://github.com/oklukk/haftalik-gorevler')
                 assert page.locator('a[href^="mailto:"]').count()==0
@@ -74,8 +74,9 @@ def check_information(browser,url):
     assert page.evaluate('infoReads')==0 and page.evaluate('infoWrites')==0
     page.locator('.information-help').tap();page.keyboard.press('Escape')
     expect(page.locator('.settings-sheet')).not_to_be_visible()
+    page.wait_for_function('document.body.style.position!=="fixed"')
     expect(page.locator('.settings-button')).to_be_focused()
-    assert abs(page.evaluate('scrollY')-y)<=1
+    assert abs(page.evaluate('scrollY')-y)<=1,{'saved':y,'actual':page.evaluate('scrollY')}
     expect(page.locator('.editor textarea')).to_have_value('Bilgi ekranlarında korunan taslak')
     page.locator('.settings-button').tap();page.locator('.information-terms').tap();page.locator('.sheet-close').tap()
     expect(page.locator('.settings-sheet')).not_to_be_visible()
