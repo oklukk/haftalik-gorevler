@@ -102,6 +102,10 @@ h3 { margin: 0; font-size: var(--font-control); font-weight: 600; }
 .settings-sheet::backdrop, .task-sheet::backdrop { background: #20352655; }
 .sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 4px; }
 .sheet-heading h2 { font-size: var(--font-day); }
+.settings-sheet { padding-top: 0; scroll-padding-top: 80px; }
+.settings-sheet > .sheet-heading { position: sticky; top: 0; z-index: 1; margin: 0 -18px; padding: 10px 18px 4px; background: var(--surface); }
+.settings-sheet .sheet-heading h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settings-sheet .sheet-close { flex: 0 0 44px; }
 .sheet-back { display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .settings-sheet[data-information] .sheet-heading h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; outline: none; }
 .info-document { overflow-wrap: anywhere; font-size: var(--font-task); line-height: 1.65; }
@@ -117,14 +121,14 @@ h3 { margin: 0; font-size: var(--font-control); font-weight: 600; }
 .policy-page { max-width: 672px; margin: auto; padding: max(20px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); }
 .policy-page > header { margin-bottom: 18px; font-size: var(--font-control); }
 .policy-page h1 { font-size: var(--font-app); line-height: 1.4; }
-.settings-section-title { display: flex; align-items: center; gap: 7px; margin: 15px 0 5px; padding: 0 9px; color: #5c7950; font-size: var(--font-task); }
+.settings-section-title { display: flex; align-items: center; gap: 7px; margin: 15px 0 5px; padding: 0 9px; color: #5c7950; font-size: 15px; font-weight: 600; }
 .settings-section-title .icon { width: 17px; height: 17px; flex-basis: 17px; }
 .sheet-action, .task-menu-action { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 10px 9px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; font-size: var(--font-task); }
 .sheet-action { font-size: var(--font-control); }
 .sheet-action > .icon:first-child, .task-menu-action > .icon { color: #778c6c; width: 19px; height: 19px; flex-basis: 19px; }
 .setting-copy { flex: 1; min-width: 0; }
 .sheet-action > .icon:last-child { width: 16px; height: 16px; color: #92a18a; }
-.app-version { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 0 9px; }
+.app-version { display: flex; align-items: center; justify-content: center; gap: 11px; min-height: 44px; padding: 0 9px; }
 .app-version .icon { width: 18px; height: 18px; }
 .settings-status, .app-version, .restore-summary, .replace-warning, .replace-confirmation p, .selected-task, .task-menu-status, .delete-warning { font-size: var(--font-small); line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
 .settings-status:empty, .task-menu-status:empty { display: none; }
@@ -134,6 +138,8 @@ h3 { margin: 0; font-size: var(--font-control); font-weight: 600; }
 .replace-warning, .danger-confirm, .task-delete-action, .task-delete-confirm { color: var(--danger); }
 .task-delete-action > .icon { color: var(--danger); }
 .selected-task { margin: 0 0 10px; }
+.task-copy-text { width: 100%; min-height: 88px; max-height: 35dvh; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; font-size: 16px; resize: vertical; }
+.copy-notice { position: fixed; bottom: max(72px, calc(env(safe-area-inset-bottom) + 60px)); left: 50%; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 24px); margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: var(--font-small); }
 .date-label { display: block; margin-bottom: 6px; color: var(--muted); font-size: var(--font-small); }
 .task-date-input { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #bacaaf; border-radius: var(--radius); background: #fff; color: var(--ink); font-size: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }

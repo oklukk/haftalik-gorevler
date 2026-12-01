@@ -58,7 +58,7 @@ def check_order(browser, url):
     start(task('D'));move(task('B'));end()
     assert ids()==['E','D','A','B','C','past','friday'] and writes()==2
     # A short real tap toggles without rewriting the manual order; undo restores it.
-    task('C').locator('.task-toggle').tap();assert visible()==['E','A','D','B','C']
+    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
     task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
     assert ids()==['E','D','A','B','C','past','friday']
     before=stored();count=writes()

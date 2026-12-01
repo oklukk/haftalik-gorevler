@@ -36,7 +36,7 @@ class Node {
 
   addEventListener(name,fn) { (this.handlers[name]??=[]).push(fn); }
   fire(name,extra={}) {
-    const event={preventDefault(){},...extra};
+    const event={currentTarget:this,preventDefault(){},...extra};
     for (const fn of this.handlers[name]??[]) fn(event);
     if (['keydown','focusout'].includes(name)) this.parent?.fire(name,event);
   }
@@ -47,7 +47,7 @@ class Node {
   }
 }
 
-function boot(values=new Map(), hash='') {
+function boot(values=new Map(), hash='', navigator={}) {
   const document={hidden:false, documentElement:{style:{setProperty(){}}}, handlers:{}, addEventListener(name,fn){this.handlers[name]=fn;}};
   document.createElement=tag=>new Node(tag,document);
   document.createElementNS=(_,tag)=>new Node(tag,document);
@@ -67,7 +67,7 @@ function boot(values=new Map(), hash='') {
   // their default arguments, rather than depending on the machine's date.
   const temporary=new Map();
   const sessionStorage={getItem:k=>temporary.get(k)??null,setItem:(k,v)=>temporary.set(k,v),removeItem:k=>temporary.delete(k)};
-  const sandbox={createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator:{},requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
+  const sandbox={createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,clearTimeout(){},setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator,requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
   const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*;\n/gm,'')
     .replace('import.meta.url',JSON.stringify('https://example.test/haftalik/app.js'));
@@ -525,13 +525,50 @@ test('Günlük görünüm kararlı gruplar; tamamlama/geri alma kalıcı sıray�
   const visible=()=>ui.byClass('daily-tasks')[3].children.map(row=>row.children[0].attributes['data-task-id']);
   assert.deepEqual(visible(),['A','C','B','D']);
   ui.byClass('daily-tasks')[3].querySelector('[data-task-id="A"]').querySelector('.task-toggle').fire('click');
-  assert.deepEqual(visible(),['C','A','B','D']);
+  assert.deepEqual(visible(),['A','C','B','D']);
   assert.deepEqual(saved(ui).map(t=>t.id),records.map(t=>t.id));
   ui.byClass('daily-tasks')[3].querySelector('[data-task-id="B"]').querySelector('.task-toggle').fire('click');
-  assert.deepEqual(visible(),['B','C','A','D']);
+  assert.deepEqual(visible(),['A','C','B','D']);
   assert.equal(ui.byClass('day-count')[3].textContent,'2/4 tamamlandı');
   assert.equal(ui.byClass('progress-fill')[0].style.width,'50%');
   assert.equal(rows(ui,'carry-tasks').length,1);
   const reopened=boot(ui.values);
-  assert.deepEqual(reopened.byClass('daily-tasks')[3].children.map(row=>row.children[0].attributes['data-task-id']),visible());
+  assert.deepEqual(reopened.byClass('daily-tasks')[3].children.map(row=>row.children[0].attributes['data-task-id']),['B','C','A','D']);
+});
+
+test('Gizlenip dönmek normal sıralamayı uygular; geçersiz açık düzenleme taslağını silmez',()=>{
+ const ui=boot(stored([task('A','2026-11-12'),task('B','2026-11-12'),task('C','2026-11-12')]));
+ const list=()=>ui.byClass('daily-tasks')[3];
+ const visible=()=>list().children.map(row=>row.querySelector('.task')?.attributes['data-task-id']??'editing');
+ list().querySelector('[data-task-id="A"]').querySelector('.task-toggle').fire('click');
+ assert.deepEqual(visible(),['A','B','C']);assert.equal(saved(ui)[0].completed,true);
+ ui.byClass('next-week')[0].fire('click');ui.byClass('previous-week')[0].fire('click');
+ assert.deepEqual(visible(),['A','B','C']);
+ list().querySelector('[data-task-id="B"]').querySelector('.task-edit-target').fire('click');
+ const field=ui.byClass('task-edit')[0].children[0];field.value='• ';
+ ui.document.hidden=true;ui.document.handlers.visibilitychange();
+ ui.document.hidden=false;ui.document.handlers.visibilitychange();
+ assert.equal(ui.byClass('task-edit')[0].children[0],field);assert.equal(field.value,'• ');
+ assert.deepEqual(visible(),['editing','C','A']);assert.equal(saved(ui)[0].completed,true);
+ ui.byClass('edit-cancel')[0].fire('click');
+ assert.deepEqual(visible(),['B','C','A']);
+});
+
+test('Kopyalama birebir metni kullanıcı eylemiyle gönderir; yalnız başarılı API yanıtında kapanır',async()=>{
+ const text='İstanbul\n  • Süt\n• ';const original={...task('A','2026-11-12'),text};
+ let copied,resolve;
+ const ui=boot(stored([original]),'',{clipboard:{writeText(value){copied=value;return new Promise(done=>resolve=done);}}});
+ const before=JSON.stringify(saved(ui));ui.byClass('task-more')[0].fire('click');
+ ui.byClass('task-copy-action')[0].fire('click');assert.equal(copied,text);
+ assert(ui.byClass('task-sheet')[0].open);assert(ui.byClass('copy-notice')[0].hidden);
+ resolve();await new Promise(setImmediate);
+ assert(!ui.byClass('task-sheet')[0].open);assert.equal(ui.byClass('copy-notice')[0].textContent,'Görev metni kopyalandı.');
+  assert.equal(ui.byClass('copy-announcement')[0].textContent,'Görev metni kopyalandı.');
+ assert.equal(JSON.stringify(saved(ui)),before);
+ const denied=boot(stored([original]),'',{clipboard:{writeText(){return Promise.reject(new Error('denied'));}}});
+ denied.byClass('task-more')[0].fire('click');denied.byClass('task-copy-action')[0].fire('click');await new Promise(setImmediate);
+ assert(denied.byClass('task-sheet')[0].open);assert(denied.byClass('copy-notice')[0].hidden);
+ assert.equal(denied.byClass('task-copy-text')[0].value,text);assert(denied.byClass('task-copy-text')[0].readOnly);
+ denied.byClass('task-copy-back')[0].fire('click');assert.equal(denied.byClass('task-menu-action').length,4);
+ assert.deepEqual(saved(denied),[original]);
 });

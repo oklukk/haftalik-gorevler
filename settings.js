@@ -133,7 +133,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   const version = make('p', 'app-version'); version.append(icon('info'), make('span', '', `Sürüm ${APP_VERSION}`));
   const content = make('div', 'settings-content');
   content.append(sectionHeading('Verilerim', 'database'), exportButton, importButton, file, preview,
-    sectionHeading('Uygulama', 'settings'), check, activate, version);
+    sectionHeading('Uygulama', 'settings'), check, activate);
   content.append(sectionHeading('Yardım ve Bilgi', 'info'));
   let informationOpener = null, menuScroll = 0;
   const information = make('section', 'settings-information'); information.hidden = true;
@@ -150,6 +150,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
     entry.append(icon(page.icon), make('span', 'setting-copy', page.title), icon('chevron-right'));
     content.append(entry);
   }
+  content.append(version);
   function leaveInformation(restoreFocus) {
     information.hidden = true; information.replaceChildren(); back.hidden = true;
     content.hidden = false; status.hidden = false; dialog.removeAttribute('data-information');
