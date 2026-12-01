@@ -89,7 +89,7 @@ test('Service worker: alt dizin, ilk önbellek, çevrimdışı açılış ve gü
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'), {
     URL, Request,
     self: { registration:{scope}, clients:{ async claim() {} }, addEventListener:(name,fn) => { handlers[name]=fn; } },
-    caches:{ async open(){ return cache; }, async keys(){ return [`${prefix}v12`,`${prefix}v13`,'another-app']; }, async delete(key){deleted.push(key);} },
+    caches:{ async open(){ return cache; }, async keys(){ return [`${prefix}v13`,`${prefix}v14`,'another-app']; }, async delete(key){deleted.push(key);} },
     fetch:async () => {throw new Error('Çevrimdışı');}
   });
   let pending;
@@ -98,10 +98,11 @@ test('Service worker: alt dizin, ilk önbellek, çevrimdışı açılış ve gü
   assert(entries.has(`${scope}app.js`));
   assert(entries.has(`${scope}bullet-list.js`));
   assert(entries.has(`${scope}drafts.js`));
+  for (const file of ["privacy.html","information.js","public-config.js"]) assert(entries.has(`${scope}${file}`));
   handlers.activate({waitUntil:promise=>{pending=promise;}});
   await pending;
-  assert.deepEqual(deleted,[`${prefix}v12`]);
-  for (const [path,mode,expected] of [['','navigate','./'],['app.js','cors','./app.js'],['?acilis=1','navigate','./index.html']]) {
+  assert.deepEqual(deleted,[`${prefix}v13`]);
+  for (const [path,mode,expected] of [['','navigate','./'],['app.js','cors','./app.js'],['?acilis=1','navigate','./index.html'],['privacy.html','navigate','./privacy.html'],['privacy.html?bilgi=1','navigate','./privacy.html']]) {
     handlers.fetch({ request:{url:scope+path,method:'GET',mode}, respondWith:promise=>{pending=promise;} });
     assert.equal((await pending).file, expected);
   }

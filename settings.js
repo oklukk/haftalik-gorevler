@@ -3,6 +3,7 @@ import { APP_VERSION } from './version.js';
 import { dateKey } from './dates.js';
 import { createBackup, parseBackup, previewMerge, MAX_BACKUP_BYTES } from './backup.js';
 import { setupUpdates } from './updates.js';
+import { INFORMATION, renderInformation } from './information.js';
 
 export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, prepareUpdate }) {
   const make = (tag, className, text) => {
@@ -29,6 +30,9 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   const close = action('sheet-close', '×', () => dialog.close());
   close.setAttribute('aria-label', 'Ayarları kapat');
   const top = make('div', 'sheet-heading'); top.append(title, close);
+  const back = action('sheet-back', '', () => leaveInformation(true));
+  back.append(icon('chevron-left')); back.hidden = true;
+  back.setAttribute('aria-label', 'Ayarlara dön'); top.prepend(back);
   const status = make('p', 'settings-status'); status.setAttribute('role', 'status');
   const report = text => { status.textContent = text; };
   let opener, scrollY = 0, incoming = null, snapshot = null, fileSequence = 0;
@@ -130,6 +134,28 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   const content = make('div', 'settings-content');
   content.append(sectionHeading('Verilerim', 'database'), exportButton, importButton, file, preview,
     sectionHeading('Uygulama', 'settings'), check, activate, version);
+  content.append(sectionHeading('Yardım ve Bilgi', 'info'));
+  let informationOpener = null, menuScroll = 0;
+  const information = make('section', 'settings-information'); information.hidden = true;
+  for (const [name, page] of Object.entries(INFORMATION)) {
+    const entry = action(`information-${name} sheet-action`, '', () => {
+      menuScroll = dialog.scrollTop; informationOpener = entry;
+      information.replaceChildren(renderInformation(name));
+      content.hidden = true; status.hidden = true; information.hidden = false; back.hidden = false;
+      dialog.setAttribute('data-information', name);
+      title.textContent = page.title; title.tabIndex = -1;
+      close.setAttribute('aria-label', `${page.title} ekranını kapat`);
+      dialog.scrollTop = 0; title.focus({ preventScroll: true });
+    });
+    entry.append(icon(page.icon), make('span', 'setting-copy', page.title), icon('chevron-right'));
+    content.append(entry);
+  }
+  function leaveInformation(restoreFocus) {
+    information.hidden = true; information.replaceChildren(); back.hidden = true;
+    content.hidden = false; status.hidden = false; dialog.removeAttribute('data-information');
+    title.textContent = 'Ayarlar'; close.setAttribute('aria-label', 'Ayarları kapat');
+    if (restoreFocus) { dialog.scrollTop = menuScroll; informationOpener?.focus({ preventScroll: true }); }
+  }
   const confirmation = make('section', 'update-confirmation'); confirmation.hidden = true;
   confirmation.append(make('p', 'settings-status', 'Uygulamayı güncellemeden önce görevlerinizi yedeklemeyi değerlendirin. Mevcut verileriniz normalde korunur ancak yedek almak ek güvence sağlar.'));
   const backupFirst = action('update-backup sheet-action', 'Verileri Yedekle', exportData);
@@ -138,13 +164,14 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   const proceed = action('update-confirm-continue sheet-action', 'Güncellemeye Devam Et', () => updates.apply());
   confirmation.append(backupFirst, postpone, proceed);
   function confirmUpdate(source) {
+    leaveInformation(false);
     open(source);
     content.hidden = true; confirmation.hidden = false;
     title.textContent = 'Güncelleme Hazır';
     close.setAttribute('aria-label', 'Güncelleme onayını kapat');
     report(''); backupFirst.focus({ preventScroll: true });
   }
-  dialog.append(top, content, confirmation, status);
+  dialog.append(top, content, information, confirmation, status);
   document.body.append(dialog);
   dialog.addEventListener('click', event => {
     if (event.target !== dialog) return;
@@ -153,6 +180,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   });
   dialog.addEventListener('close', () => {
     fileSequence++; resetImport();
+    leaveInformation(false); informationOpener = null;
     content.hidden = false; confirmation.hidden = true;
     title.textContent = 'Ayarlar'; close.setAttribute('aria-label', 'Ayarları kapat');
     document.body.style.position = ''; document.body.style.top = ''; document.body.style.width = '';

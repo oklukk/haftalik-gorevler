@@ -1,10 +1,11 @@
 // Increase VERSION whenever an app-shell file changes.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const PREFIX = `haftalik-gorevler:${self.registration.scope}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './dates.js', './storage.js',
   './task-order.js', './drag-order.js', './bullet-list.js', './drafts.js', './icons.js', './backup.js', './settings.js', './updates.js', './version.js',
+  './information.js', './public-config.js', './privacy.html',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'
 ];
@@ -29,6 +30,7 @@ self.addEventListener('fetch', event => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request);
     if (cached) return cached;
+    if (event.request.mode === 'navigate' && url.pathname === new URL('./privacy.html', self.registration.scope).pathname) return cache.match(new URL('./privacy.html', self.registration.scope).href);
     if (event.request.mode === 'navigate') return cache.match(new URL('./index.html', self.registration.scope).href);
     return fetch(event.request);
   })());
