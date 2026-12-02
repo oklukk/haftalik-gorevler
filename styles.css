@@ -15,7 +15,7 @@
   --soft: #edf2e9;
   --today: #eef4ea;
   --danger: #985344;
-  --header-height: calc(48px + 56px + 4px + env(safe-area-inset-top));
+  --header-height: calc(52px + 52px + 4px + env(safe-area-inset-top));
   color-scheme: light;
   color: var(--ink);
   background: var(--surface);
@@ -32,15 +32,15 @@ button:disabled { cursor: default; opacity: .6; }
 [hidden] { display: none !important; }
 .icon { display: block; width: 20px; height: 20px; flex: 0 0 20px; }
 #app { max-width: 672px; margin: auto; padding: 0 20px max(88px, env(safe-area-inset-bottom)); outline: none; }
-.app-heading { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0; }
+.app-heading { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0; }
 .app-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.brand-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #e5eddf; color: var(--green); flex-shrink: 0; }
+.brand-icon { display: block; width: 44px; height: 44px; flex-shrink: 0; }
 .app-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.025em; }
 .settings-button, .sheet-close, .task-sheet-close { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
 .settings-button { position: relative; flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; background: var(--soft); }
 .settings-button::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; }
 .page-header { position: sticky; top: 0; z-index: 2; padding: env(safe-area-inset-top) 0 4px; background: var(--surface); }
-.week-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; min-height: 56px; padding: 2px 3px; border: 1px solid var(--line); border-radius: var(--radius); background: #eff2ec; box-shadow: 0 1px 2px #293d3305; }
+.week-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; min-height: 52px; padding: 2px 3px; border: 1px solid var(--line); border-radius: var(--radius); background: #eff2ec; box-shadow: 0 1px 2px #293d3305; }
 .week-summary { min-width: 0; text-align: center; padding: 2px 0; }
 h1 { margin: 0; font-size: var(--font-week); line-height: 1.35; font-weight: 600; letter-spacing: -.015em; }
 .week-range { margin: 3px 0 0; font-size: var(--font-small); line-height: 1.35; color: var(--muted); }
@@ -124,12 +124,13 @@ h3 { margin: 0; font-size: var(--font-control); font-weight: 600; }
 .policy-page > header { margin-bottom: 18px; font-size: var(--font-control); }
 .policy-page h1 { font-size: var(--font-app); line-height: 1.4; }
 .settings-section-title { display: flex; align-items: center; gap: 7px; margin: 15px 0 5px; padding: 0 9px; color: #5c7950; font-size: 15px; font-weight: 600; }
-.settings-section-title .icon { width: 17px; height: 17px; flex-basis: 17px; }
+.settings-section-title .icon { width: 19px; height: 19px; flex-basis: 19px; }
 .sheet-action, .task-menu-action { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 10px 9px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; font-size: var(--font-task); }
-.sheet-action { font-size: var(--font-control); }
-.sheet-action > .icon:first-child, .task-menu-action > .icon { color: #778c6c; width: 19px; height: 19px; flex-basis: 19px; }
+.sheet-action { min-height: 44px; padding: 8px 9px; font-size: 13px; }
+.task-menu-action > .icon { color: #778c6c; width: 19px; height: 19px; flex-basis: 19px; }
+.sheet-action > .icon:first-child { color: #778c6c; width: 17px; height: 17px; flex-basis: 17px; }
 .setting-copy { flex: 1; min-width: 0; }
-.sheet-action > .icon:last-child { width: 16px; height: 16px; color: #92a18a; }
+.sheet-action > .icon-chevron-right { width: 16px; height: 16px; flex-basis: 16px; color: #92a18a; }
 .app-version { display: flex; align-items: center; justify-content: center; gap: 11px; min-height: 44px; padding: 0 9px; }
 .app-version .icon { width: 18px; height: 18px; }
 .settings-status, .app-version, .restore-summary, .replace-warning, .replace-confirmation p, .selected-task, .task-menu-status, .delete-warning { font-size: var(--font-small); line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }

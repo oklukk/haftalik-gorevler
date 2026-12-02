@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = '1472d24'
+BASELINE = '06cbd426'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -40,9 +40,6 @@ def compare_normal(browser,before,after):
               const top=nodes[0].getBoundingClientRect().top;
               return nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y-top,w:r.width,h:r.height};});
             }'''))
-            # Only the explicitly resized/repositioned marks differ. Their real
-            # geometry is verified against main in browser_checkbox.py.
-            page.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="hidden")')
             # Compare every remaining day/task pixel independently of the intentional
             # header offset. Hide only fixed overlays while capturing sections.
             overlays=page.locator('.page-header,.app-heading,.today-button')
@@ -66,11 +63,18 @@ def compare_normal(browser,before,after):
             pictures.append(sections)
             page.locator('#capture-spacer').evaluate('(n)=>n.remove()')
             page.locator('#capture-origin').evaluate('(n)=>n.remove()')
-            page.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="")')
             overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="")')
             page.locator('.settings-button').tap()
-            # The Settings panel is unchanged; only its version text differs.
+            # Capture the actual panel before normalizing only approved sizing.
             page.screenshot(path=f'/tmp/haftalik-settings-{name}-{width}.png')
+            if name=='after':
+                # Only these approved Settings sizes differ. The independent
+                # browser_brand.py measures their actual values, including arrows.
+                page.add_style_tag(content='''.settings-section-title .icon {width:17px;height:17px;flex-basis:17px}
+                  .sheet-action {min-height:48px;padding:10px 9px;font-size:var(--font-control)}
+                  .sheet-action > .icon:first-child {width:19px;height:19px;flex-basis:19px}
+                  .sheet-action > .icon-chevron-right {width:16px;height:16px;flex-basis:20px}
+                  .sheet-action > .icon:last-child {width:16px;height:16px}''')
             page.locator('#app').evaluate('(n)=>n.style.visibility="hidden"')
             settings_pictures.append(page.locator('.settings-sheet').screenshot(mask=[page.locator('.app-version')]))
             page.locator('#app').evaluate('(n)=>n.style.visibility=""')
@@ -86,7 +90,7 @@ def compare_normal(browser,before,after):
         assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
         assert panels[0]==panels[1],f'Mevcut Ayarlar kontrolleri değişti: {width}'
         assert settings_pictures[0]==settings_pictures[1],f'Ayarlar paneli değişti: {width}'
-    print('PASS: all day/task section pixels except intentionally changed marks, and Settings panel equal at 320/375/390/412 px (version masked); intentional main header evaluated separately')
+    print('PASS: all day/task pixels including marks equal; Settings equal after only approved sizing normalization at 320/375/390/412 px (version masked); intentional main header evaluated separately')
 
 
 def interactions(browser,url):

@@ -97,6 +97,9 @@ test('Ortak başlık marka satırı ve hafta gezinmesini aynı header içinde tu
  assert.equal(ui.byClass('app-heading')[0].parentElement,header);
  assert.equal(ui.byClass('app-title')[0].textContent,'Haftalık Görevler');
  assert.equal(ui.byClass('settings-button')[0].attributes['aria-haspopup'],'dialog');
+ assert.equal(ui.byClass('brand-icon')[0].tagName,'img');
+ assert.equal(ui.byClass('brand-icon')[0].attributes.src,'./icons/icon.svg');
+ assert.equal(ui.byClass('brand-icon')[0].attributes.alt,'');
 });
 
 test('Tek ekran: bağımsız günler, ilk durumlar, ekleme, boş girdi ve kalıcılık', () => {

@@ -538,7 +538,9 @@ function renderWeek() {
   gear.addEventListener('pointerdown', () => settings.preserveDraft());
   gear.addEventListener('click', () => settings.open(gear));
   const brand = element('div', 'app-brand');
-  const badge = element('span', 'brand-icon'); badge.append(icon('list-checks', document));
+  const badge = element('img', 'brand-icon');
+  badge.setAttribute('src', './icons/icon.svg'); badge.setAttribute('alt', '');
+  badge.setAttribute('width', '44'); badge.setAttribute('height', '44');
   brand.append(badge, element('p', 'app-title', 'Haftalık Görevler'));
   identity.append(brand, gear);
   header = element('header', 'page-header');

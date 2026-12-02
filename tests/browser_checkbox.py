@@ -74,7 +74,7 @@ def compare(browser, before, after):
               center:r.x+r.width/2,summaryCenter:summary.x+summary.width/2,header:document.querySelector('.page-header').getBoundingClientRect().height,
               brand:document.querySelector('.app-heading').getBoundingClientRect().height,arrows:[...n.querySelectorAll('.week-arrow')].map(e=>[e.offsetWidth,e.offsetHeight])};}''')
             assert nav['px']==(5 if name=='before' else 3) and nav['py']==2 and nav['gap']==6
-            assert nav['h']==56 and nav['header']==108 and nav['brand']==48 and nav['arrows']==[[44,44],[44,44]]
+            assert nav['h']==(56 if name=='before' else 52) and nav['header']==108 and nav['brand']==(48 if name=='before' else 52) and nav['arrows']==[[44,44],[44,44]]
             assert nav['center']==nav['summaryCenter']
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             current=geometry(page)
@@ -117,7 +117,7 @@ def compare(browser, before, after):
             assert a['toggle']['x']==b['toggle']['x'],(width,a,b)
         measurements.append({'width':width,'before':pair[0],'after':pair[1]})
     Path('/tmp/checkbox-measurements.json').write_text(json.dumps(measurements,ensure_ascii=False,indent=2))
-    print('PASS: pinned main vs candidate, 6 widths; unchanged text x/width/wrapping/row heights/more and 44px hit x; nav 3px/2px/6px/56px and header 108px',flush=True)
+    print('PASS: pinned main vs candidate, 6 widths; unchanged text x/width/wrapping/row heights/more and 44px hit x; nav 3px/2px/6px/52px and header 108px',flush=True)
     print('PASS: pending/completed 1/2/3/4/10/20 lines, lists, wrapping, carryover date; exact 0/11/22px capped centers and resize; marks 28px, centered checks/hits, no neighbouring-row overlap',flush=True)
 
 
