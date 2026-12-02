@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = '5ae4217'
+BASELINE = '1472d24'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -40,7 +40,10 @@ def compare_normal(browser,before,after):
               const top=nodes[0].getBoundingClientRect().top;
               return nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y-top,w:r.width,h:r.height};});
             }'''))
-            # Compare every day/task pixel independently of the intentional
+            # Only the explicitly resized/repositioned marks differ. Their real
+            # geometry is verified against main in browser_checkbox.py.
+            page.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="hidden")')
+            # Compare every remaining day/task pixel independently of the intentional
             # header offset. Hide only fixed overlays while capturing sections.
             overlays=page.locator('.page-header,.app-heading,.today-button')
             overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="hidden")')
@@ -63,6 +66,7 @@ def compare_normal(browser,before,after):
             pictures.append(sections)
             page.locator('#capture-spacer').evaluate('(n)=>n.remove()')
             page.locator('#capture-origin').evaluate('(n)=>n.remove()')
+            page.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="")')
             overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="")')
             page.locator('.settings-button').tap()
             # The Settings panel is unchanged; only its version text differs.
@@ -82,7 +86,7 @@ def compare_normal(browser,before,after):
         assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
         assert panels[0]==panels[1],f'Mevcut Ayarlar kontrolleri değişti: {width}'
         assert settings_pictures[0]==settings_pictures[1],f'Ayarlar paneli değişti: {width}'
-    print('PASS: all day/task section pixels and Settings panel equal at 320/375/390/412 px (version masked); intentional main header evaluated separately')
+    print('PASS: all day/task section pixels except intentionally changed marks, and Settings panel equal at 320/375/390/412 px (version masked); intentional main header evaluated separately')
 
 
 def interactions(browser,url):
