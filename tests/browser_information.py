@@ -59,7 +59,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.10.1')
+                expect(page.locator('.info-document')).to_contain_text('1.11.0')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
                 expect(page.locator('.info-document a')).to_have_attribute('href','https://github.com/oklukk/haftalik-gorevler')
                 assert page.locator('a[href^="mailto:"]').count()==0

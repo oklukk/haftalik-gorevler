@@ -26,15 +26,15 @@ def metrics(page):
 
 def check_metrics(page):
     m=metrics(page);h,b,n=m['header'],m['brand'],m['nav']
-    assert m['logo']['width']==m['logo']['height']==32
+    assert m['logo']['width']==m['logo']['height']==44
     assert m['gear']['width']==m['gear']['height']==40
     assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
-    assert m['title']==16 and b['height']==48 and n['height']>=56
+    assert m['title']==16 and b['height']==52 and n['height']>=52
     for arrow in m['arrows']:assert arrow['width']==arrow['height']==44
     assert b['x']==n['x'] and b['right']==n['right']
     assert m['logo']['x']==n['x'] and m['gear']['right']==n['right']
-    assert abs(m['logo']['y']+16-b['y']-24)<.1
-    assert abs(m['gear']['y']+20-b['y']-24)<.1
+    assert abs(m['logo']['y']+m['logo']['height']/2-b['y']-b['height']/2)<.1
+    assert abs(m['gear']['y']+20-b['y']-b['height']/2)<.1
     assert abs(b['y']-h['y']-m['padding'][0])<.1
     assert abs(n['y']-b['bottom'])<.1
     assert abs(h['height']-b['height']-n['height']-sum(m['padding']))<.1
@@ -105,7 +105,7 @@ def layout_scrolling(browser,url):
         safe='CDP env() unavailable; test-only 28px CSS padding geometry'
     page.wait_for_function('getComputedStyle(document.querySelector(".page-header")).paddingTop==="28px"')
     page.wait_for_function('parseFloat(document.documentElement.style.getPropertyValue("--header-height"))===136')
-    m=check_metrics(page);assert m['brand']['height']==48 and m['header']['height']==136
+    m=check_metrics(page);assert m['brand']['height']==52 and m['header']['height']==136
     assert m['brand']['y']==28
     if fallback:fallback.evaluate('(n)=>n.remove()')
     else:client.send('Emulation.setSafeAreaInsets',{'insets':{'top':0,'left':0,'right':0,'bottom':0}})
