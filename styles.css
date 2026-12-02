@@ -40,7 +40,7 @@ button:disabled { cursor: default; opacity: .6; }
 .settings-button { position: relative; flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; background: var(--soft); }
 .settings-button::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; }
 .page-header { position: sticky; top: 0; z-index: 2; padding: env(safe-area-inset-top) 0 4px; background: var(--surface); }
-.week-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; min-height: 56px; padding: 2px 5px; border: 1px solid var(--line); border-radius: var(--radius); background: #eff2ec; box-shadow: 0 1px 2px #293d3305; }
+.week-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; min-height: 56px; padding: 2px 3px; border: 1px solid var(--line); border-radius: var(--radius); background: #eff2ec; box-shadow: 0 1px 2px #293d3305; }
 .week-summary { min-width: 0; text-align: center; padding: 2px 0; }
 h1 { margin: 0; font-size: var(--font-week); line-height: 1.35; font-weight: 600; letter-spacing: -.015em; }
 .week-range { margin: 3px 0 0; font-size: var(--font-small); line-height: 1.35; color: var(--muted); }
@@ -62,10 +62,10 @@ h2 { margin: 0; font-size: var(--font-day); line-height: 1.4; font-weight: 600; 
 .task-row { display: flex; align-items: flex-start; min-height: 48px; border-bottom: 1px solid #dce4d766; }
 .task-row:last-child { border-bottom: 0; }
 .task { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; min-height: 48px; padding: 12px 0; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: var(--font-task); line-height: 22px; }
-.task-toggle { display: block; flex: 0 0 44px; width: 44px; height: 44px; margin: -11px; padding: 11px; border: 0; border-radius: 9px; background: transparent; }
+.task-toggle { display: block; flex: 0 0 44px; width: 44px; height: 44px; margin: -11px; padding: 8px; border: 0; border-radius: 9px; background: transparent; transform: translateY(var(--task-mark-offset, 0px)); }
 .task-edit-target { flex: 1; min-width: 0; min-height: 46px; margin: -12px 0; padding: 12px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
-.task-mark { display: block; flex: 0 0 22px; width: 22px; height: 22px; color: #92a28c; border-radius: 50%; transition: background-color .12s ease, color .12s ease; }
-.task-mark .icon { width: 22px; height: 22px; }
+.task-mark { display: block; flex: 0 0 28px; width: 28px; height: 28px; color: #92a28c; border-radius: 50%; transition: background-color .12s ease, color .12s ease; }
+.task-mark .icon { width: 28px; height: 28px; }
 .task-mark .icon-check { display: none; }
 .task-content { min-width: 0; overflow-wrap: anywhere; }
 .task-text { overflow-wrap: anywhere; white-space: pre-wrap; }
