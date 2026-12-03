@@ -1,0 +1,38 @@
+name: Envudo browser validation
+on:
+  push:
+    branches: [test/envudo-v20-browser-validation]
+permissions:
+  contents: read
+jobs:
+  browser-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm test
+      - run: |
+          python -m pip install playwright pillow
+          python -m playwright install --with-deps chromium
+          sudo ln -sf "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" /usr/bin/chromium
+      - run: python tests/browser_header.py
+      - run: python tests/browser_information.py
+      - run: python tests/browser_brand.py
+      - run: python tests/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: envudo-browser-screenshots
+          path: |
+            /tmp/brand-home-*.png
+            /tmp/brand-measurements.json
+            /tmp/brand-settings*.png
+            /tmp/header-*.png
