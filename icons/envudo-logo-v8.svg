@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="382" viewBox="2.9 4.835 93.524251 29.738444" role="img" aria-labelledby="title desc">
+  <title id="title">Envudo - V8</title>
+  <desc id="desc">V2-C'den türetilen ENVUDO logosu: üstten hizalı, kompakt harfler, tam yatay üst çizgi, yerel V2-C gradyanları ve N'nin altından onaya düz, kesintisiz bağlantı.</desc>
+  <defs>
+    <linearGradient id="v2cTopGradient" gradientUnits="userSpaceOnUse" x1="7.290450224" y1="7.525626037" x2="19.336368876" y2="19.96012271">
+      <stop offset="0%" stop-color="#75A67A"/>
+      <stop offset="100%" stop-color="#4F8659"/>
+    </linearGradient>
+    <linearGradient id="v2cMiddleGradient" gradientUnits="userSpaceOnUse" x1="10.97109506" y1="11.325001352" x2="20.374043479" y2="21.031270688">
+      <stop offset="0%" stop-color="#75A67A"/>
+      <stop offset="100%" stop-color="#4F8659"/>
+    </linearGradient>
+    <linearGradient id="v2cCheckGradient" gradientUnits="userSpaceOnUse" x1="26.068206807" y1="26.909116704" x2="35.818576587" y2="36.974014542">
+      <stop offset="0%" stop-color="#75A67A"/>
+      <stop offset="100%" stop-color="#4F8659"/>
+    </linearGradient>
+  </defs>
+  <g id="E-upper" fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 7.7 9.635 H 27.407592" stroke="url(#v2cTopGradient)"/>
+    <path d="M 7.7,17.0 C 12.1,16.799999999999997 17.7,17.049999999999997 22.0,16.95" stroke="url(#v2cMiddleGradient)"/>
+  </g>
+  <path id="E-V" d="M 7.7,24.3 L 33.07310200000003,24.3 C 34.17310200000003,24.3 35.02310200000002,25.299999999999997 36.223102000000026,26.349999999999998 L 39.52310200000002,29.399999999999995 C 40.12310200000003,29.95 40.67310200000003,29.899999999999995 41.223102000000026,29.2 C 43.15810200000003,25.24 45.862602000000024,18.607 48.42535200000003,12.945999999999998 L 49.92425100000003,9.635" fill="none" stroke="url(#v2cCheckGradient)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="none" stroke="#75A67A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path id="N" d="M 33.07310200000003,17.594 L 33.07310200000003,9.035 L 41.07310200000003,17.594 L 41.07310200000003,9.035"/>
+    <path id="U" d="M 55.62425100000003,9.035 L 55.62425100000003,14.85512 C 55.62425100000003,16.744947 57.12425100000003,17.594 59.62425100000003,17.594 C 62.12425100000003,17.594 63.62425100000003,16.744947 63.62425100000003,14.85512 L 63.62425100000003,9.035"/>
+    <path id="D" d="M 68.72425100000002,17.594 L 68.72425100000002,9.035 L 71.22425100000002,9.035 C 75.42425100000003,9.035 77.72425100000002,10.7468 77.72425100000002,13.3145 C 77.72425100000002,15.882200000000001 75.42425100000003,17.594 71.22425100000002,17.594 L 68.72425100000002,17.594"/>
+    <ellipse id="O" cx="87.524251" cy="13.3145" rx="4.7" ry="4.2795"/>
+  </g>
+</svg>

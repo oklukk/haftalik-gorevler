@@ -530,7 +530,6 @@ function renderWeek() {
   daySections.clear();
   carryHost = null;
   const days = weekDays(selectedWeek);
-  document.title = `${weekTitle(selectedWeek, parseDate(visibleToday))} · Haftalık görevler`;
   const identity = element('div', 'app-heading');
   const gear = button('settings-button', undefined, 'Ayarlar');
   gear.append(icon('settings', document));
@@ -539,9 +538,9 @@ function renderWeek() {
   gear.addEventListener('click', () => settings.open(gear));
   const brand = element('div', 'app-brand');
   const badge = element('img', 'brand-icon');
-  badge.setAttribute('src', './icons/icon.svg'); badge.setAttribute('alt', '');
-  badge.setAttribute('width', '44'); badge.setAttribute('height', '44');
-  brand.append(badge, element('p', 'app-title', 'Haftalık Görevler'));
+  badge.setAttribute('src', './icons/envudo-logo-v8.svg'); badge.setAttribute('alt', 'Envudo');
+  badge.setAttribute('width', '132'); badge.setAttribute('height', '42');
+  brand.append(badge);
   identity.append(brand, gear);
   header = element('header', 'page-header');
   const navigation = element('nav', 'week-nav');

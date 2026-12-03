@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 
 test('Onaylı V2-C SVG geometrisi, gradyanı ve dönüşümleri değişmez', () => {
   const svg = fs.readFileSync(new URL('../icons/icon.svg', import.meta.url), 'utf8');
@@ -31,4 +32,22 @@ test('PWA ve Apple PNG boyutları, manifest/favikon yolları doğru', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert(html.includes('rel="icon" href="./icons/icon.svg"'));
   assert(html.includes('rel="apple-touch-icon" href="./icons/apple-touch-icon.png"'));
+});
+
+test('Envudo V8 onaylı dosya, sabit sekme başlığı, PWA kimliği ve açıklaması', () => {
+  const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const title = 'Envudo - Haftalık görevler';
+  const description = 'Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.';
+  for (const file of ['index.html','privacy.html']) assert(read(file).includes('<title>' + title + '</title>'));
+  assert(!read('app.js').includes('document.title'));
+  assert(read('index.html').includes('content="' + description + '"'));
+  assert(read('index.html').includes('name="apple-mobile-web-app-title" content="Envudo"'));
+  const m = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(m.name,'Envudo'); assert.equal(m.short_name,'Envudo');
+  assert.equal(m.description,description);
+  for (const key of ['id','scope','start_url']) assert.equal(m[key],'./');
+  assert(read('information.js').includes(description));
+  assert(read('settings.js').includes('envudo-haftalik-gorevler-'));
+  assert(read('sw.js').includes('./icons/envudo-logo-v8.svg'));
+  assert.equal(createHash('sha256').update(read('icons/envudo-logo-v8.svg')).digest('hex'), '828bf784157b03bfb5989f7dd7c2ca65afa5019fd68b85562863c599856744d5');
 });

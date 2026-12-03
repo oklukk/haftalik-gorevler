@@ -95,11 +95,11 @@ test('Ortak başlık marka satırı ve hafta gezinmesini aynı header içinde tu
  const ui=boot(),header=ui.byClass('page-header')[0];
  assert.deepEqual(header.children.map(node=>node.className),['app-heading','week-nav']);
  assert.equal(ui.byClass('app-heading')[0].parentElement,header);
- assert.equal(ui.byClass('app-title')[0].textContent,'Haftalık Görevler');
+ assert.equal(ui.byClass('app-title').length,0);
  assert.equal(ui.byClass('settings-button')[0].attributes['aria-haspopup'],'dialog');
  assert.equal(ui.byClass('brand-icon')[0].tagName,'img');
- assert.equal(ui.byClass('brand-icon')[0].attributes.src,'./icons/icon.svg');
- assert.equal(ui.byClass('brand-icon')[0].attributes.alt,'');
+ assert.equal(ui.byClass('brand-icon')[0].attributes.src,'./icons/envudo-logo-v8.svg');
+ assert.equal(ui.byClass('brand-icon')[0].attributes.alt,'Envudo');
 });
 
 test('Tek ekran: bağımsız günler, ilk durumlar, ekleme, boş girdi ve kalıcılık', () => {

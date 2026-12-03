@@ -1,7 +1,7 @@
 // Public information only. Empty fields are omitted from About; add verified
 // publisher/contact details here before public commercial distribution.
 export const PUBLIC_CONFIG = {
-  appName: 'Haftalık Görevler',
+  appName: 'Envudo',
   publisher: '',
   supportEmail: '',
   privacyEmail: '',
