@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Bu hafta · Haftalık görevler",
-  "short_name": "Bu hafta",
-  "description": "Sade ve çevrimdışı haftalık görev listesi.",
+  "name": "Envudo",
+  "short_name": "Envudo",
+  "description": "Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.",
   "lang": "tr",
   "start_url": "./",
   "scope": "./",

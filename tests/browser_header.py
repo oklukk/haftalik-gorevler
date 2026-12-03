@@ -18,7 +18,7 @@ def metrics(page):
       const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
       const header=document.querySelector('.page-header'),style=getComputedStyle(header);
       return {header:rect('.page-header'),brand:rect('.app-heading'),logo:rect('.brand-icon'),gear:rect('.settings-button'),nav:rect('.week-nav'),
-        arrows:[rect('.previous-week'),rect('.next-week')],title:parseFloat(getComputedStyle(document.querySelector('.app-title')).fontSize),
+        arrows:[rect('.previous-week'),rect('.next-week')],
         padding:[parseFloat(style.paddingTop),parseFloat(style.paddingBottom)],measured:parseFloat(document.documentElement.style.getPropertyValue('--header-height')),
         opaque:style.backgroundColor,sticky:style.position};
     }''')
@@ -26,10 +26,10 @@ def metrics(page):
 
 def check_metrics(page):
     m=metrics(page);h,b,n=m['header'],m['brand'],m['nav']
-    assert m['logo']['width']==m['logo']['height']==44
+    assert m['logo']['width']==132 and abs(m['logo']['height']-42)<.1
     assert m['gear']['width']==m['gear']['height']==40
     assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
-    assert m['title']==16 and b['height']==52 and n['height']>=52
+    assert b['height']==52 and n['height']>=52
     for arrow in m['arrows']:assert arrow['width']==arrow['height']==44
     assert b['x']==n['x'] and b['right']==n['right']
     assert m['logo']['x']==n['x'] and m['gear']['right']==n['right']

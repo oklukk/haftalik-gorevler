@@ -53,13 +53,15 @@ def check_information(browser,url):
                 summary.tap();assert summary.locator('..').get_attribute('open') is None
                 summary.focus();page.keyboard.press('Enter');expect(summary.locator('..')).to_have_attribute('open','')
             elif name in ['privacy','terms']:
-                expect(page.locator('.info-updated')).to_have_text('Son güncelleme: 1 Aralık 2026')
+                expect(page.locator('.info-updated')).to_have_text('Son güncelleme: 3 Aralık 2026')
                 if name=='privacy':
                     privacy_sections=page.locator('.info-document section').evaluate_all('(nodes)=>nodes.map(n=>({title:n.querySelector("h2,h3").textContent,paragraphs:[...n.querySelectorAll("p")].map(p=>p.textContent)}))')
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.11.0')
+                expect(page.locator('.info-document')).to_contain_text('1.12.0')
+                expect(page.locator('.info-document')).to_contain_text('Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.')
+                expect(page).to_have_title('Envudo - Haftalık görevler')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
                 expect(page.locator('.info-document a')).to_have_attribute('href','https://github.com/oklukk/haftalik-gorevler')
                 assert page.locator('a[href^="mailto:"]').count()==0
@@ -127,7 +129,7 @@ def standalone_privacy(browser,url):
         page.set_viewport_size({'width':width,'height':844});page.goto(url+'privacy.html')
         expect(page.locator('h1')).to_have_text(PAGES['privacy'])
         expect(page.locator('.info-document section')).to_have_count(9)
-        expect(page.locator('.info-updated')).to_have_text('Son güncelleme: 1 Aralık 2026')
+        expect(page.locator('.info-updated')).to_have_text('Son güncelleme: 3 Aralık 2026')
         assert page.locator('script').count()==0
         # Layout assertions remain possible via the automation protocol when page JS is disabled.
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
