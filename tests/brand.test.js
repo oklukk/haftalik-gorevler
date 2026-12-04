@@ -51,3 +51,14 @@ test('Evudo V15 onaylı dosya, sabit sekme başlığı, PWA kimliği ve açıkla
   assert(read('sw.js').includes('./icons/evudo-logo-v15.svg'));
   assert.equal(createHash('sha256').update(read('icons/evudo-logo-v15.svg')).digest('hex'), 'caded3cdca53e165bd830b61ad32cdcac8602c78943f677479167b24e0c59c03');
 });
+
+test('V15 saydam zemini ve tek küresel dikey gradyanı korur', () => {
+  const svg = fs.readFileSync(new URL('../icons/evudo-logo-v15.svg', import.meta.url), 'utf8');
+  assert(svg.includes('width="1200" height="325"'));
+  assert.equal((svg.match(/<linearGradient\b/g) ?? []).length, 1);
+  assert(svg.includes('gradientUnits="userSpaceOnUse" x1="0" y1="7.5349375" x2="0" y2="30.2999375"'));
+  assert.deepEqual([...svg.matchAll(/<stop offset="([^"]+)" stop-color="([^"]+)"/g)].map(m => [m[1],m[2]]),
+    [['0%','#75A67A'],['28%','#75A67A'],['100%','#4F8659']]);
+  assert.equal((svg.match(/stroke="url\(#brandGradient\)"/g) ?? []).length, 3);
+  assert(!/<(?:rect|image|script|foreignObject)\b|\bon\w+=|(?:href|xlink:href)=/i.test(svg));
+});

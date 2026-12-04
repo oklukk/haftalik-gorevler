@@ -37,6 +37,7 @@ def check_information(browser,url):
             entry.scroll_into_view_if_needed()
             menu_y=page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop')
             entry.tap()
+            expect(page).to_have_title('Evudo - Haftalık görevler')
             expect(page.locator('#settings-title')).to_have_text(title)
             expect(page.locator('#settings-title')).to_be_focused()
             expect(page.locator('.settings-content')).to_be_hidden()

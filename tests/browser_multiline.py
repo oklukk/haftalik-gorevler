@@ -125,7 +125,10 @@ def check_forms(browser, url, mobile):
     else: activate('.settings-button')
     expect(field).to_have_value('Ayarlar sırasında\nkorunan taslak')
     assert stored()==snapshot
-    activate('.sheet-close');field.focus();field.press('Escape')
+    activate('.sheet-close')
+    page.wait_for_function('document.body.style.position!=="fixed"')
+    expect(field).to_have_value('Ayarlar sırasında\nkorunan taslak')
+    field.focus();field.press('Escape')
     # Reload, toggling and local backup/restore preserve exact multiline text.
     page.reload();page.evaluate('navigator.serviceWorker.ready')
     label=page.locator(f'.today [data-task-id="{new["id"]}"] .task-text')
