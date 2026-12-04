@@ -1,12 +1,12 @@
 // Increase VERSION whenever an app-shell file changes.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const PREFIX = `haftalik-gorevler:${self.registration.scope}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './dates.js', './storage.js',
   './task-order.js', './drag-order.js', './bullet-list.js', './drafts.js', './icons.js', './backup.js', './settings.js', './updates.js', './version.js',
   './information.js', './public-config.js', './privacy.html',
-  './manifest.webmanifest', './icons/envudo-logo-v8.svg', './icons/icon.svg', './icons/icon-192.png',
+  './manifest.webmanifest', './icons/evudo-logo-v15.svg', './icons/icon.svg', './icons/icon-192.png',
   './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'
 ];
 

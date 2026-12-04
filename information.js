@@ -20,7 +20,7 @@ export const INFORMATION = {
   privacy: {
     title: 'Gizlilik ve Veri Güvenliği', icon: 'database', updated: '2026-12-03',
     sections: [
-      ['Giriş', ['Envudo, kullanıcıların haftalık görevlerini planlaması ve takip etmesi amacıyla geliştirilmiştir. Bu metin, uygulamanın mevcut sürümünde verilerin nasıl saklandığını ve kullanıldığını açıklar.']],
+      ['Giriş', ['Evudo, kullanıcıların haftalık görevlerini planlaması ve takip etmesi amacıyla geliştirilmiştir. Bu metin, uygulamanın mevcut sürümünde verilerin nasıl saklandığını ve kullanıldığını açıklar.']],
       ['1. Saklanan veriler', ['Uygulama; görev metinlerini, tarihlerini, tamamlanma durumlarını ve görevleri yönetmek için gerekli teknik tanımlayıcıları cihazınızın yerel depolamasında saklar.', 'Kaydedilmemiş metin taslakları, kurtarma amacıyla sekmeye özel geçici depolamada da tutulabilir. Bu taslakların oturum sonrasında korunması tarayıcının davranışına bağlıdır.', 'Mevcut sürümde kullanıcı hesabı ve cihazlar arası otomatik eşitleme bulunmaz.']],
       ['2. Verilerin kullanım amacı', ['Görev verileri; görev oluşturma, düzenleme, görüntüleme, tamamlama, sıralama ve yedekleme işlevlerini gerçekleştirmek için kullanılır.', 'Mevcut uygulama kodunda reklam, pazarlama veya kullanıcı davranışlarını izleme amacıyla bir analitik sistemi bulunmamaktadır.']],
       ['3. Yerel depolama ve veri güvenliği', ['Görevler kullanılan tarayıcının veya uygulama ortamının yerel depolamasında tutulur.', 'Veriler uçtan uca şifrelenmiş özel bir kasada saklanmaz. Cihaza veya ilgili tarayıcı profiline erişimi olan kişiler verilere erişebilir. Aynı web kökenindeki diğer sayfaların da ilgili tarayıcı depolamasına erişebilmesi mümkündür.', 'Tarayıcı verilerinin silinmesi, cihaz sorunları veya uygulamanın kaldırılması veri kaybına neden olabilir. Bu nedenle düzenli yedekleme önerilir.']],
@@ -34,7 +34,7 @@ export const INFORMATION = {
   terms: {
     title: 'Kullanım Koşulları', icon: 'list-checks', updated: '2026-12-03',
     sections: [
-      ['Giriş', ['Envudo, haftalık görev yönetimi amacıyla sunulan bir uygulamadır.']],
+      ['Giriş', ['Evudo, haftalık görev yönetimi amacıyla sunulan bir uygulamadır.']],
       ['1. Kullanım amacı', ['Uygulamayı görevlerinizi oluşturmak, düzenlemek ve takip etmek için kullanabilirsiniz.']],
       ['2. Kullanıcı verileri', ['Mevcut sürümde görevler cihazın yerel depolamasında saklanır. Kullanıcıların verilerini düzenli olarak yedeklemeleri önerilir.']],
       ['3. Hizmetin sunulması', ['Uygulamanın kesintisiz, hatasız veya her cihazda aynı şekilde çalışacağı garanti edilmez. Geliştirme çalışmaları kapsamında özellikler güncellenebilir.', 'Bu açıklamalar yürürlükteki mevzuattan doğan kullanıcı haklarını ortadan kaldırmaz.']],

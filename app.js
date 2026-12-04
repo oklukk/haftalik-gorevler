@@ -538,7 +538,7 @@ function renderWeek() {
   gear.addEventListener('click', () => settings.open(gear));
   const brand = element('div', 'app-brand');
   const badge = element('img', 'brand-icon');
-  badge.setAttribute('src', './icons/envudo-logo-v8.svg'); badge.setAttribute('alt', 'Envudo');
+  badge.setAttribute('src', './icons/evudo-logo-v15.svg'); badge.setAttribute('alt', 'Evudo');
   badge.setAttribute('width', '132'); badge.setAttribute('height', '42');
   brand.append(badge);
   identity.append(brand, gear);

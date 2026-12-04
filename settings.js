@@ -107,10 +107,10 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   async function exportData() {
     try {
       const text = createBackup(getTasks());
-      const name = `envudo-haftalik-gorevler-${dateKey(new Date())}.json`;
+      const name = `evudo-haftalik-gorevler-${dateKey(new Date())}.json`;
       const blob = new File([text], name, { type: 'application/json' });
       if (navigator.canShare?.({ files: [blob] }) && navigator.share) {
-        await navigator.share({ files: [blob], title: 'Envudo yedeği' });
+        await navigator.share({ files: [blob], title: 'Evudo yedeği' });
         report('Paylaşım penceresi kapandı. Yedeğin seçtiğiniz konuma kaydedildiğini kontrol edin.');
       } else {
         const url = URL.createObjectURL(blob);

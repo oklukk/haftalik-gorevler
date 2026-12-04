@@ -26,7 +26,7 @@ def metrics(page):
 
 def check_metrics(page):
     m=metrics(page);h,b,n=m['header'],m['brand'],m['nav']
-    assert m['logo']['width']==132 and abs(m['logo']['height']-42)<.1
+    assert m['logo']['width']==132 and abs(m['logo']['height']-35.75)<.1
     assert m['gear']['width']==m['gear']['height']==40
     assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
     assert b['height']==52 and n['height']>=52
