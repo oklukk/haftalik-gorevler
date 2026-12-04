@@ -18,25 +18,25 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from generate_icons import render, MASKABLE_SCALE
 
 WIDTHS = [320,360,375,390,412,768,1440]
-ASSETS = ['envudo-logo-v8.svg','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','maskable-512.png']
+ASSETS = ['evudo-logo-v15.svg','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','maskable-512.png']
 
 
 def check_icons(browser,url):
     context,page=load(browser,url)
     image=page.locator('.brand-icon')
-    assert image.evaluate('(n)=>n.tagName==="IMG" && n.complete && n.naturalWidth===1200 && n.naturalHeight===382')
-    expect(image).to_have_attribute('alt','Envudo');expect(image).to_have_attribute('src','./icons/envudo-logo-v8.svg')
-    expect(page).to_have_title('Envudo - Haftalık görevler')
-    page.locator('.previous-week').tap();expect(page).to_have_title('Envudo - Haftalık görevler')
-    page.locator('.next-week').tap();expect(page).to_have_title('Envudo - Haftalık görevler')
-    assert image.bounding_box()['width']==132 and abs(image.bounding_box()['height']-42)<.1
+    assert image.evaluate('(n)=>n.tagName==="IMG" && n.complete && n.naturalWidth===1200 && n.naturalHeight===325')
+    expect(image).to_have_attribute('alt','Evudo');expect(image).to_have_attribute('src','./icons/evudo-logo-v15.svg')
+    expect(page).to_have_title('Evudo - Haftalık görevler')
+    page.locator('.previous-week').tap();expect(page).to_have_title('Evudo - Haftalık görevler')
+    page.locator('.next-week').tap();expect(page).to_have_title('Evudo - Haftalık görevler')
+    assert image.bounding_box()['width']==132 and abs(image.bounding_box()['height']-35.75)<.1
     assert image.evaluate('(n)=>getComputedStyle(n).backgroundColor')=='rgba(0, 0, 0, 0)'
     expect(page.locator('.app-brand .icon-list-checks')).to_have_count(0)
     expect(page.locator('.app-title')).to_have_count(0)
     expect(page.locator('link[rel="icon"]')).to_have_attribute('href','./icons/icon.svg')
     expect(page.locator('link[rel="apple-touch-icon"]')).to_have_attribute('href','./icons/apple-touch-icon.png')
     manifest=context.request.get(url+'manifest.webmanifest').json()
-    assert manifest['name']==manifest['short_name']=='Envudo'
+    assert manifest['name']==manifest['short_name']=='Evudo'
     for item in manifest['icons']:
         response=context.request.get(url+item['src'][2:]);assert response.ok
         assert response.body()==(ROOT/item['src'][2:]).read_bytes()
@@ -68,7 +68,7 @@ def check_icons(browser,url):
     page.set_viewport_size({'width':512,'height':512})
     page.set_content('<style>body{margin:0}.preview{position:relative;width:512px;height:512px}.safe{position:absolute;inset:10%;border:2px dashed #293d33;border-radius:50%;box-sizing:border-box}</style><div class="preview"><img width="512" height="512" src="data:image/png;base64,'+encoded+'"><div class="safe"></div></div>')
     page.screenshot(path='/tmp/brand-maskable-safe.png');page.close()
-    print('PASS A: exact source-generated opaque PNGs, dimensions/corners, 132px accessible V8 logo, favicon/manifest paths, all icons available offline and unchanged tasks',flush=True)
+    print('PASS A: exact source-generated opaque PNGs, dimensions/corners, 132px accessible V15 logo, favicon/manifest paths, all icons available offline and unchanged tasks',flush=True)
 
 
 def check_compact(browser,url):
@@ -83,8 +83,8 @@ def check_compact(browser,url):
               return {brand:r('.app-heading'),logo:r('.brand-icon'),nav:r('.week-nav'),header:r('.page-header'),gear:r('.settings-button')};
             }''')
             assert m['brand']['height']==52 and m['nav']['height']==52 and m['header']['height']==108,m
-            assert m['logo']['width']==132 and abs(m['logo']['height']-42)<.1,m
-            assert abs(m['logo']['y']-m['brand']['y']-5)<.1
+            assert m['logo']['width']==132 and abs(m['logo']['height']-35.75)<.1,m
+            assert abs(m['logo']['y']-m['brand']['y']-(52-35.75)/2)<.1
             assert m['gear']['width']==m['gear']['height']==40
             assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

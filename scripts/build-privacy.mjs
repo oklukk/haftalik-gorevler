@@ -16,7 +16,7 @@ export function privacyDocument() {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8f9f6">
   <meta name="description" content="${escape(PUBLIC_CONFIG.appName)} uygulamasının gizlilik ve veri güvenliği bilgileri.">
-  <title>Envudo - Haftalık görevler</title>
+  <title>Evudo - Haftalık görevler</title>
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
 </head>
