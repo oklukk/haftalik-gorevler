@@ -40,7 +40,7 @@ def layout(page):
 def menu(page):
     expect(page.locator('.settings-section-title')).to_have_text(['Veriler ve güncelleme','Yardım ve bilgi'])
     expect(page.locator('.settings-section-title .icon')).to_have_count(0)
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.0')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.1')
     expect(page.locator('.app-version .icon')).to_have_count(0)
     assert page.locator('#settings-title').evaluate('(n)=>{const s=getComputedStyle(n);return [s.fontSize,s.fontWeight]}')==['16px','600']
     assert page.locator('.settings-section-title').evaluate_all('(ns)=>ns.every(n=>{const s=getComputedStyle(n);return s.fontSize==="13px"&&s.fontWeight==="500"})')
@@ -171,7 +171,7 @@ def screens(browser,url):
         if name=='help':
             page.locator('summary').first.tap()
             assert page.locator('summary').first.evaluate('(n)=>getComputedStyle(n).webkitTapHighlightColor')=='rgba(0, 0, 0, 0)'
-        if name=='about':expect(page.locator('.settings-about-logo')).to_have_attribute('src','./icons/evudo-logo-v15.svg')
+        if name=='about':expect(page.locator('.settings-about-logo')).to_have_attribute('src','./icons/evudo-logo-v16.svg')
         page.evaluate('window.getSelection()?.removeAllRanges()');page.wait_for_timeout(250)
         page.screenshot(path='/tmp/settings-v2-'+name+'.png')
         page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop=n.scrollHeight')

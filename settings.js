@@ -147,7 +147,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
       const document = renderInformation(name);
       if (name === 'about') {
         const logo = make('img', 'settings-about-logo');
-        logo.src = './icons/evudo-logo-v15.svg'; logo.alt = 'Evudo'; logo.width = 1200; logo.height = 325;
+        logo.src = './icons/evudo-logo-v16.svg'; logo.alt = 'Evudo'; logo.width = 1200; logo.height = 325;
         document.querySelector('h3').replaceChildren(logo);
       }
       information.replaceChildren(document);

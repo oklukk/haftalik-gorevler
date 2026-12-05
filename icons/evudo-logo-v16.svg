@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="325" viewBox="1.4 3.3349375 115.164907568 31.165" role="img" aria-labelledby="title desc"><title id="title">Evudo – V16</title><desc id="desc">V15 geometrisi ve gradyanı korunmuştur; yalnız V sağ kolu aynı açıyla %20 uzatılmıştır.</desc><defs><linearGradient id="brandGradient" gradientUnits="userSpaceOnUse" x1="0" y1="7.5349375" x2="0" y2="30.2999375"><stop offset="0%" stop-color="#75A67A"/><stop offset="28%" stop-color="#75A67A"/><stop offset="100%" stop-color="#4F8659"/></linearGradient></defs><g fill="none" stroke="url(#brandGradient)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" id="E">
+      <path d="M 7.7 9.6349375 H 26.5"/><path d="M 7.7 18.9174375 H 18.45"/><path d="M 7.7 28.1999375 H 26.5"/></g>
+  <g id="V" fill="none" stroke="url(#brandGradient)" stroke-width="3.36" stroke-linecap="round" stroke-linejoin="round"><path d="M 34.190610645 15.5891375 L 37.28068402 20.028035126"/><path d="M 39.990313269 23.920423874 L 43.261810645 28.6199375 L 51.1443706450 10.79753750"/></g><g id="UDO" fill="none" stroke-width="3.36" stroke-linecap="round" stroke-linejoin="round" stroke="url(#brandGradient)"><g id="U">
+      <path d="M 57.101221289 13.7679375017 V 24.2100999676 C 57.101221289 27.1222568306 58.4324929978 28.619937503 61.2198431381 28.619937503"/>
+      <path d="M 70.0811204498 13.7679375017 V 24.2100999676 C 70.0811204498 27.1222568306 68.749848741 28.619937503 65.9624986007 28.619937503"/>
+    </g>
+    <g id="D">
+      <path d="M 77.3199103664 13.7679375017 V 28.619937503"/>
+      <path d="M 82.062565829 13.7679375017 C 87.7204705914 13.7679375017 90.9654453816 16.7008954851 90.9654453816 21.1939375024 C 90.9654453816 25.6869795196 87.7204705914 28.619937503 82.062565829 28.619937503"/>
+    </g>
+    <g id="O">
+      <path d="M 110.6849075682 23.5652652336 A 6.5364425974 7.9689004081 0 0 1 106.8158991645 28.619937503"/>
+      <path d="M 102.0732437019 28.619937503 A 6.5364425974 7.9689004081 0 0 1 98.2042352982 23.5652652336"/>
+      <path d="M 98.2042352982 18.8226097711 A 6.5364425974 7.9689004081 0 0 1 102.0732437019 13.7679375017"/>
+      <path d="M 106.8158991645 13.7679375017 A 6.5364425974 7.9689004081 0 0 1 110.6849075682 18.8226097711"/>
+    </g>
+  </g></svg>

@@ -98,7 +98,7 @@ test('Ortak başlık marka satırı ve hafta gezinmesini aynı header içinde tu
  assert.equal(ui.byClass('app-title').length,0);
  assert.equal(ui.byClass('settings-button')[0].attributes['aria-haspopup'],'dialog');
  assert.equal(ui.byClass('brand-icon')[0].tagName,'img');
- assert.equal(ui.byClass('brand-icon')[0].attributes.src,'./icons/evudo-logo-v15.svg');
+ assert.equal(ui.byClass('brand-icon')[0].attributes.src,'./icons/evudo-logo-v16.svg');
  assert.equal(ui.byClass('brand-icon')[0].attributes.alt,'Evudo');
 });
 
