@@ -129,7 +129,7 @@ def check_order(browser, url):
         if width==390:page.locator('.task-edit').screenshot(path='/tmp/haftalik-order-edit-input.png')
         page.locator('.edit-cancel').tap()
     # Keyboard alternative stays invisible in the normal UI and persists as well.
-    task('C').locator('.task-edit-target').focus();page.keyboard.press('Alt+ArrowUp')
+    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp')
     assert visible()==['E','C','A','D','B']
     # Actual mouse Pointer Events support the same hold/drop interaction.
     page.locator('.today').evaluate('(n)=>n.scrollIntoView({block:"start",behavior:"instant"})');page.wait_for_timeout(80)

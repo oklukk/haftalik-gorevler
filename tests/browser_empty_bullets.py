@@ -8,7 +8,7 @@ import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, KEY, QuietHandler
-from browser_interactions import load
+from browser_interactions import load, edit_task
 
 DRAFT_KEY='haftalik-gorevler:draft:v1:/haftalik-gorevler/'
 TEXT='Alışveriş\n• Süt\n• Ekmek\n• '
@@ -25,7 +25,7 @@ def check_empty_bullets(browser,url,mobile):
     def activate(selector):
         node=page.locator(selector);node.tap() if mobile else node.click()
     def open_form(kind):
-        activate('.today .add' if kind=='editor' else '.today [data-task-id="A"] .task-edit-target')
+        activate('.today .add') if kind=='editor' else edit_task(page,page.locator('.today [data-task-id="A"]'))
         return page.locator(f'.{kind} textarea')
     def expect_caret(field,position):
         assert field.evaluate('(n)=>[n.selectionStart,n.selectionEnd]')==[position,position]
@@ -95,7 +95,7 @@ def check_persistence(browser,url,mobile):
     def add(text):
         activate('.today .add');field=page.locator('.editor textarea');field.fill(text);return field
     def edit(id):
-        activate(f'.today [data-task-id="{id}"] .task-edit-target');return page.locator('.task-edit textarea')
+        edit_task(page,page.locator(f'.today [data-task-id="{id}"]'));return page.locator('.task-edit textarea')
     baseline=stored()
     for path in ['save','outside','lifecycle']:
         field=add(TEXT)

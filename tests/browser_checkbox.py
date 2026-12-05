@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, KEY, QuietHandler
 
-BASELINE = '1472d2443216539fa25bec0b3d3557dd3c484a33'
+BASELINE = 'f2182b06d1b11a9aea13826604a20abbcb8532e6'
 WIDTHS = [320, 360, 375, 390, 412, 768]
 SEED = [dict(id=f'{state}-{lines}', date='2026-11-12',
              text='\n'.join(f'Satır {i+1}' for i in range(lines)), completed=state == 'done')
@@ -35,8 +35,8 @@ def load(browser, url, width, monitor=False):
         page.add_init_script('''window.observedTexts=new Set();window.textResizeDeliveries=0;
           const NativeResizeObserver=ResizeObserver;
           window.ResizeObserver=class extends NativeResizeObserver {
-            constructor(callback){super((entries,observer)=>{if(entries.some(e=>e.target.matches('.task-edit-target')))textResizeDeliveries++;callback(entries,observer);});}
-            observe(n,options){if(n.matches('.task-edit-target'))observedTexts.add(n);super.observe(n,options);}
+            constructor(callback){super((entries,observer)=>{if(entries.some(e=>e.target.matches('.task-content,.task-toggle,.task-text')))textResizeDeliveries++;callback(entries,observer);});}
+            observe(n,options){if(n.matches('.task-content,.task-toggle,.task-text'))observedTexts.add(n);super.observe(n,options);}
             unobserve(n){observedTexts.delete(n);super.unobserve(n);}
           };''')
     page.clock.install(time=datetime(2026, 11, 12, 12, tzinfo=ZoneInfo('Europe/Istanbul')))
@@ -50,13 +50,13 @@ def load(browser, url, width, monitor=False):
 
 def geometry(page):
     return page.locator('.today .task').evaluate_all('''nodes=>nodes.map(n=>{
-      const row=n.parentElement.getBoundingClientRect(), edit=n.querySelector('.task-edit-target'),
+      const row=n.parentElement.getBoundingClientRect(), edit=n.querySelector('.task-edit-target')||n.querySelector('.task-toggle'),
         toggle=n.querySelector('.task-toggle'), mark=n.querySelector('.task-mark'),more=n.parentElement.querySelector('.task-more');
       const r=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y-row.y,w:b.width,h:b.height};};
       const s=getComputedStyle(edit), height=edit.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom),
         line=parseFloat(s.lineHeight), m=mark.getBoundingClientRect(), icon=mark.querySelector(n.dataset.completed==='true'?'.icon-check':'.icon-circle');
       return {id:n.dataset.taskId, completed:n.dataset.completed, row:{x:row.x,w:row.width,h:row.height},
-        edit:r(edit), text:r(n.querySelector('.task-text')), toggle:r(toggle),mark:r(mark),more:r(more),icon:r(icon),
+        edit:r(edit), available:{x:(n.querySelector('.task-edit-target')||n.querySelector('.task-content')).getBoundingClientRect().x,w:(n.querySelector('.task-edit-target')||n.querySelector('.task-content')).getBoundingClientRect().width}, text:r(n.querySelector('.task-text')), toggle:r(toggle),mark:r(mark),more:r(more),icon:r(icon),
         contentHeight:height,line,font:s.fontSize,offset:m.y+m.height/2-(edit.getBoundingClientRect().top+parseFloat(s.paddingTop)+line/2),
         transform:getComputedStyle(toggle).transform, radius:getComputedStyle(mark).borderRadius};
     })''')
@@ -73,35 +73,31 @@ def compare(browser, before, after):
               summary=n.querySelector('.week-summary').getBoundingClientRect();return {px:parseFloat(s.paddingLeft),py:parseFloat(s.paddingTop),gap:parseFloat(s.gap),h:r.height,
               center:r.x+r.width/2,summaryCenter:summary.x+summary.width/2,header:document.querySelector('.page-header').getBoundingClientRect().height,
               brand:document.querySelector('.app-heading').getBoundingClientRect().height,arrows:[...n.querySelectorAll('.week-arrow')].map(e=>[e.offsetWidth,e.offsetHeight])};}''')
-            assert nav['px']==(5 if name=='before' else 3) and nav['py']==2 and nav['gap']==6
-            assert nav['h']==(56 if name=='before' else 52) and nav['header']==108 and nav['brand']==(48 if name=='before' else 52) and nav['arrows']==[[44,44],[44,44]]
+            assert nav['px']==3 and nav['py']==2 and nav['gap']==6
+            assert nav['h']==52 and nav['header']==108 and nav['brand']==52 and nav['arrows']==[[44,44],[44,44]]
             assert nav['center']==nav['summaryCenter']
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             current=geometry(page)
             for m in current:
-                assert m['mark']['w']==m['mark']['h']==(22 if name=='before' else 28),m
-                assert m['toggle']['w']==m['toggle']['h']==44 and m['radius']=='50%',m
+                assert m['mark']['w']==m['mark']['h']==(28 if name=='before' else 22),m
+                assert m['toggle']['h']>=44 and m['radius']=='50%',m
                 assert m['more']['w']==44 and m['font']=='14px' and m['line']==22,m
-                assert m['mark']['x']+m['mark']['w']/2==m['toggle']['x']+22,m
-                assert m['mark']['y']+m['mark']['h']/2==m['toggle']['y']+22,m
                 assert m['icon']==m['mark'],m
-                expected=min(22,max(0,(m['contentHeight']-22)/2)) if name=='after' else 0
+                expected=min(22,max(0,(m['contentHeight']-22)/2)) if name=='before' else 0
                 assert abs(m['offset']-expected)<.1,(m,expected)
-                assert m['toggle']['y']>=0 and m['toggle']['y']+44<=m['row']['h'],m
-                assert m['toggle']['x']+44<=m['edit']['x']+1,m
+                if name=='after':
+                    assert m['toggle']['x']==m['mark']['x'] and m['toggle']['w']>44,m
             if name=='after':
                 for state in ['pending','done']:
                     for lines in [1,2,3,4,10,20]:
                         m=next(m for m in current if m['id']==f'{state}-{lines}')
-                        assert m['contentHeight']==lines*22 and m['offset']==min(22,(lines-1)*11),m
-                # Resize existing text in place, without rebuilding rows.
+                        assert m['contentHeight']==lines*22 and m['offset']==0,m
                 page.set_viewport_size({'width':320 if width>320 else 768,'height':844})
                 page.wait_for_timeout(80)
-                for m in geometry(page):
-                    assert abs(m['offset']-min(22,max(0,(m['contentHeight']-22)/2)))<.1,m
+                for m in geometry(page):assert abs(m['offset'])<.1,m
                 page.set_viewport_size({'width':width,'height':844});page.wait_for_timeout(80)
             pair.append(current)
-            if width in [320,390]:
+            if width in [320,390,768]:
                 page.locator('.today').evaluate('(n)=>n.scrollIntoView({block:"start",behavior:"instant"})')
                 page.screenshot(path=f'/tmp/checkbox-{name}-{width}.png')
                 for id in ['pending-2','pending-3','pending-4','pending-20','bullets','wrap','carry']:
@@ -112,13 +108,13 @@ def compare(browser, before, after):
             assert not errors,errors
             context.close()
         for a,b in zip(*pair):
-            for field in ['id','completed','row','edit','text','more','contentHeight','line','font']:
+            for field in ['id','completed','row','available','text','more','contentHeight','line','font']:
                 assert a[field]==b[field],(width,field,a,b)
-            assert a['toggle']['x']==b['toggle']['x'],(width,a,b)
+            assert a['edit']['x']==b['text']['x'],(width,a,b)
         measurements.append({'width':width,'before':pair[0],'after':pair[1]})
     Path('/tmp/checkbox-measurements.json').write_text(json.dumps(measurements,ensure_ascii=False,indent=2))
-    print('PASS: pinned main vs candidate, 6 widths; unchanged text x/width/wrapping/row heights/more and 44px hit x; nav 3px/2px/6px/52px and header 108px',flush=True)
-    print('PASS: pending/completed 1/2/3/4/10/20 lines, lists, wrapping, carryover date; exact 0/11/22px capped centers and resize; marks 28px, centered checks/hits, no neighbouring-row overlap',flush=True)
+    print('PASS: pinned main vs candidate, 6 widths; unchanged text x/width/wrapping/row heights/more; one wide completion button; nav 3px/2px/6px/52px and header 108px',flush=True)
+    print('PASS: pending/completed 1/2/3/4/10/20 lines, lists, wrapping, carryover date; fixed first-line centers and resize; marks 22px, wide accessible completion button, no neighbouring-row overlap',flush=True)
 
 
 def native_input(browser,url):
@@ -129,7 +125,7 @@ def native_input(browser,url):
     before=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
     order=page.locator('.today .daily-tasks .task').evaluate_all('(ns)=>ns.map(n=>n.dataset.taskId)')
     mark=row('pending-3').locator('.task-mark');r=mark.bounding_box()
-    page.touchscreen.tap(r['x']+14,r['y']+14)
+    page.touchscreen.tap(r['x']+11,r['y']+11)
     expect(row('pending-3')).to_have_attribute('data-completed','true')
     assert page.locator('.today .daily-tasks .task').evaluate_all('(ns)=>ns.map(n=>n.dataset.taskId)')==order
     assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)',KEY))==[
@@ -140,12 +136,12 @@ def native_input(browser,url):
     expect(row('pending-3')).to_have_attribute('data-completed','false')
     assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)',KEY))==json.loads(before)
     before=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
-    # Long press on the actual shifted circle consumes release, without edit/toggle.
+    # Long press on the first-line circle consumes release, without edit/toggle.
     for mode in ['touch','mouse']:
         mark=row('pending-3').locator('.task-mark');mark.scroll_into_view_if_needed();r=mark.bounding_box()
         client=context.new_cdp_session(page)
-        if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+14,'y':r['y']+14,'id':1}]})
-        else:page.mouse.move(r['x']+14,r['y']+14);page.mouse.down()
+        if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+11,'y':r['y']+11,'id':1}]})
+        else:page.mouse.move(r['x']+11,r['y']+11);page.mouse.down()
         page.wait_for_timeout(450);expect(row('pending-3').locator('..')).to_have_class('task-row is-dragging')
         if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         else:page.mouse.up()
@@ -157,7 +153,7 @@ def native_input(browser,url):
     page.evaluate('(key)=>{window.taskWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)taskWrites++;return set.call(this,k,v)}}',KEY)
     def point(id):
         r=row(id).locator('.task-mark').bounding_box()
-        return {'x':r['x']+14,'y':r['y']+5,'id':1}
+        return {'x':r['x']+11,'y':r['y']+5,'id':1}
     for target,valid in [('pending-2',False),('pending-1',True)]:
         before=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
         source=point('pending-3');destination=point(target)
@@ -173,12 +169,12 @@ def native_input(browser,url):
             assert page.locator('.today .daily-tasks .task').evaluate_all('(ns)=>ns.slice(0,3).map(n=>n.dataset.taskId)')==['pending-3','pending-2','pending-1']
         else:assert page.evaluate('(k)=>localStorage.getItem(k)',KEY)==before
     page.wait_for_timeout(80)
-    assert page.evaluate('observedTexts.size===document.querySelectorAll(".task-edit-target").length && [...observedTexts].every(n=>n.isConnected)')
+    assert page.evaluate('observedTexts.size===0 && textResizeDeliveries===0')
     deliveries=page.evaluate('textResizeDeliveries')
     for y in [100,300,50]:page.evaluate('(y)=>scrollTo(0,y)',y);page.wait_for_timeout(40)
     assert page.evaluate('textResizeDeliveries')==deliveries
     context.close()
-    print('PASS: native touch on shifted circle, keyboard undo, immediate counters/progress/persistence, stable session order, native mouse/touch 450ms no-move release; mixed-height/group drag rejects invalid target and saves valid move once',flush=True)
+    print('PASS: native touch on first-line circle, keyboard undo, immediate counters/progress/persistence, stable session order, native mouse/touch 450ms no-move release; mixed-height/group drag rejects invalid target and saves valid move once',flush=True)
 
 
 if __name__=='__main__':

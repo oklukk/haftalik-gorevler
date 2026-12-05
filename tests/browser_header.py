@@ -8,7 +8,7 @@ import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, KEY, QuietHandler, settings_target_size
-from browser_interactions import load
+from browser_interactions import load, edit_task
 
 WIDTHS=[320,360,375,390,412,768,1440]
 
@@ -137,9 +137,11 @@ def forms_layers(browser,url):
         expect(page.locator('.settings-button')).to_be_focused();assert abs(page.evaluate('scrollY')-y)<1
         expect(field).to_have_value('Başlık altında korunan taslak');field.press('Escape')
         # Open a row via its visible portion while its top lies near the header.
-        control=page.locator('.today [data-task-id="A"] .task-edit-target')
+        control=page.locator('.today [data-task-id="A"] .task-toggle')
         control.evaluate('(n)=>{scrollTo(0,n.getBoundingClientRect().top+scrollY-document.querySelector(".page-header").getBoundingClientRect().bottom+6)}')
         r=control.bounding_box();page.touchscreen.tap(r['x']+35,r['y']+24)
+        expect(page.locator('.task-edit')).to_have_count(0)
+        edit_task(page,page.locator('.today [data-task-id="A"]'))
         field=page.locator('.task-edit textarea');expect(field).to_be_focused()
         assert field.bounding_box()['y']>=metrics(page)['header']['bottom']
         assert field.evaluate('(n)=>parseFloat(getComputedStyle(n).scrollMarginTop)')>=metrics(page)['header']['height']+12
