@@ -205,10 +205,10 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     page.goto(url)
     observer.close()
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r => !r.waiting && r.active?.state === "activated" && r.active === navigator.serviceWorker.controller)')
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
     for name in ['index.html','app.js','styles.css','version.js','dates.js','storage.js','bullet-list.js','drafts.js','task-order.js','drag-order.js','icons.js','settings.js','information.js','public-config.js','privacy.html','manifest.webmanifest','icons/evudo-logo-v16.svg','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','icons/maskable-512.png']:
         cached=page.evaluate('''async name=>{
-          const key=(await caches.keys()).find(k=>k.endsWith(':v23'));
+          const key=(await caches.keys()).find(k=>k.endsWith(':v24'));
           const response=await (await caches.open(key)).match(new URL(name,location.href));
           return response ? [...new Uint8Array(await response.arrayBuffer())] : null;
         }''',name)
@@ -220,14 +220,14 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     assert not console_errors,console_errors
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
     context.set_offline(True)
     page.reload()
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
     assert not upgrade_errors,upgrade_errors
     context.close()
-    print(f'PASS: {previous} → v23 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
+    print(f'PASS: {previous} → v24 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
 
 
 def settings_check(browser, url):
@@ -274,7 +274,7 @@ def settings_check(browser, url):
     assert abs(page.evaluate('scrollY')-y) <= 1
     expect(page.locator('.editor textarea')).to_have_value('Panel açılırken korunan taslak')
     page.locator('.settings-button').click()
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.1')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
     # Downloads contain all stored records, and export/import make no network requests.
     requests=[]
     page.on('request',lambda request: requests.append(request.url))
@@ -345,8 +345,8 @@ def live_update_check(browser,url,target):
     page.evaluate(f'localStorage.setItem({json.dumps(KEY)}, {json.dumps(json.dumps(SEED))})')
     page.reload();page.evaluate('navigator.serviceWorker.ready')
     page.wait_for_function('navigator.serviceWorker.controller !== null')
-    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v23'","const VERSION = 'v24'"))
-    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.14.1','1.14.2'))
+    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v24'","const VERSION = 'v25'"))
+    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.14.2','1.14.3'))
     page.locator('.settings-button').click();page.locator('.check-updates').click()
     expect(page.locator('.activate-update')).to_be_visible()
     expect(page.locator('.settings-sheet .settings-feedback')).to_have_text('Güncelleme Hazır')
@@ -383,10 +383,13 @@ def live_update_check(browser,url,target):
     other=context.new_page();other.goto(url)
     page.locator('.update-confirm-continue').click()
     expect(page.locator('.settings-sheet .settings-feedback')).to_contain_text('Diğer uygulama')
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.1')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
     other.close()
-    page.locator('.update-confirm-continue').click()
-    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Evudo · 1.14.2"')
+    # Wait for the actual update reload, then assert the next version. The old
+    # footer is already present before activation and cannot prove completion.
+    with page.expect_navigation(wait_until='domcontentloaded'):
+        page.locator('.update-confirm-continue').click()
+    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Evudo · 1.14.3"')
     records=page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
     assert len(records)==6 and records[:5]==SEED and records[-1]['text']=='Güncellemeden önce koru'
     context.set_offline(True)
@@ -428,7 +431,7 @@ def task_actions_check(browser,url):
         for selector in ['.task-more','.task','.add','.week-arrow']:
             assert page.locator(selector+':visible').first.evaluate('(n)=>n.getBoundingClientRect().height >= 44'),selector
         assert settings_target_size(page)=={'visual':[35.75,35.75],'target':[44,44],'hits':True}
-        assert page.locator('.task-mark:visible').first.evaluate('(n)=>n.getBoundingClientRect().width')==28
+        assert page.locator('.task-mark:visible').first.evaluate('(n)=>n.getBoundingClientRect().width')==22
         if width in [320,375,390]:page.screenshot(path=f'/tmp/haftalik-soft-v2-{width}.png',full_page=True)
     page.set_viewport_size({'width':320,'height':844})
     page.locator('html').evaluate('(n)=>n.style.fontSize="150%"')

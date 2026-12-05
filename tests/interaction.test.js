@@ -555,7 +555,7 @@ test('Gizlenip dönmek normal sıralamayı uygular; geçersiz açık düzenleme 
  assert.deepEqual(visible(),['A','B','C']);assert.equal(saved(ui)[0].completed,true);
  ui.byClass('next-week')[0].fire('click');ui.byClass('previous-week')[0].fire('click');
  assert.deepEqual(visible(),['A','B','C']);
- list().querySelector('[data-task-id="B"]').querySelector('.task-edit-target').fire('click');
+ editTask(ui,'B');
  const field=ui.byClass('task-edit')[0].children[0];field.value='• ';
  ui.document.hidden=true;ui.document.handlers.visibilitychange();
  ui.document.hidden=false;ui.document.handlers.visibilitychange();
@@ -582,4 +582,23 @@ test('Kopyalama birebir metni kullanıcı eylemiyle gönderir; yalnız başarıl
  assert.equal(denied.byClass('task-copy-text')[0].value,text);assert(denied.byClass('task-copy-text')[0].readOnly);
  denied.byClass('task-copy-back')[0].fire('click');assert.equal(denied.byClass('task-menu-action').length,4);
  assert.deepEqual(saved(denied),[original]);
+});
+
+
+test('Metin ve simge tek erişilebilir tamamlama butonundadır; bir tıklama bir kayıt yazar',()=>{
+ const values=stored([task('A','2026-11-12'),task('past','2026-11-09')]);
+ const set=values.set.bind(values);let writes=0;
+ values.set=(key,value)=>{writes++;return set(key,value);};
+ const ui=boot(values);
+ assert.equal(ui.byClass('task-edit-target').length,0);
+ for(const within of ['daily-tasks','carry-tasks']) {
+  const list=within==='daily-tasks'?ui.byClass(within)[3]:ui.byClass(within)[0];
+  const control=list.querySelector('.task'),toggle=control.querySelector('.task-toggle');
+  assert.equal(toggle.tagName,'button');assert.equal(control.children.length,1);
+  assert(toggle.querySelector('.task-mark'));assert(toggle.querySelector('.task-text'));
+  assert.equal(toggle.attributes['aria-pressed'],'false');
+  const count=writes;toggle.fire('click');assert.equal(writes,count+1);
+  assert.equal(ui.byClass('task-edit').length,0);
+  assert.equal(saved(ui).find(t=>t.id===(within==='daily-tasks'?'A':'past')).completed,true);
+ }
 });

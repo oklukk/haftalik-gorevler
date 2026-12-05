@@ -50,7 +50,7 @@ def check_information(browser,url):
                 expect(page.locator('.info-document details')).to_have_count(8)
                 summary=page.locator('.info-document summary').first
                 summary.tap();expect(summary.locator('..')).to_have_attribute('open','')
-                expect(summary.locator('..')).to_contain_text('soldaki yuvarlak işaretle')
+                expect(summary.locator('..')).to_contain_text('Görev metnine veya başındaki yuvarlak işarete dokunarak görevi tamamlayabilir')
                 summary.tap();assert summary.locator('..').get_attribute('open') is None
                 summary.focus();page.keyboard.press('Enter');expect(summary.locator('..')).to_have_attribute('open','')
             elif name in ['privacy','terms']:
@@ -60,7 +60,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.14.1')
+                expect(page.locator('.info-document')).to_contain_text('1.14.2')
                 expect(page.locator('.info-document')).to_contain_text('Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.')
                 expect(page).to_have_title('Evudo - Haftalık görevler')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']

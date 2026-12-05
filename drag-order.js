@@ -140,7 +140,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       while (surface && ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(surface).backgroundColor)) surface = surface.parentElement;
       const background = surface ? getComputedStyle(surface).backgroundColor : '';
       try { control.setPointerCapture(event.pointerId); } catch { cancel(); return; }
-      control.querySelector('.task-edit-target').focus({ preventScroll: true });
+      control.querySelector('.task-toggle').focus({ preventScroll: true });
       for (const entry of state.rows) entry.row.classList.add(entry === state.source ? 'is-dragging' : 'drag-peer');
       state.row.style.backgroundColor = background;
       document.documentElement.classList.add('task-drag-active');

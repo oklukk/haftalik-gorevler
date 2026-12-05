@@ -33,20 +33,6 @@ let holdEditor = false;
 let taskDrag;
 let taskDialog, menuOpener, menuScroll = 0, menuLocked = false;
 let menuSequence = 0, copyTimer;
-// Text-box resize covers wrapping, explicit lines and carryover dates. The
-// transform changes neither row flow nor text width; no scroll-time measuring.
-const taskMarkObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
-  for (const { target, contentRect } of entries) {
-    if (!target.isConnected) { taskMarkObserver.unobserve(target); continue; }
-    const line = parseFloat(getComputedStyle(target).lineHeight);
-    const offset = Math.min(line, Math.max(0, (contentRect.height - line) / 2));
-    target.previousElementSibling.style.setProperty('--task-mark-offset', `${offset}px`);
-  }
-}) : null;
-function releaseTaskMarks(container) {
-  if (!taskMarkObserver) return;
-  container.querySelectorAll('.task-edit-target').forEach(target => taskMarkObserver.unobserve(target));
-}
 const copyNotice = document.createElement('p');
 copyNotice.className = 'copy-notice'; copyNotice.hidden = true;
 copyNotice.setAttribute('aria-hidden', 'true'); document.body.append(copyNotice);
@@ -103,11 +89,10 @@ function taskRow(task, carry = false) {
   control.setAttribute('data-task-id', task.id);
   const toggle = button('task-toggle', undefined, `${task.text} — ${task.completed ? 'Tamamlanmayı geri al' : 'Tamamla'}`);
   toggle.setAttribute('aria-pressed', String(task.completed));
-  const edit = button('task-edit-target', undefined, `${task.text} — Görevi düzenle`);
-  toggle.disabled = edit.disabled = !canWrite;
+  toggle.disabled = !canWrite;
   if (!carry) {
-    edit.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
-    edit.setAttribute('aria-description', 'Sıralamak için basılı tutup sürükleyin; klavyede Alt ve yukarı veya aşağı oklarını kullanın.');
+    toggle.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    toggle.setAttribute('aria-description', 'Sıralamak için basılı tutup sürükleyin; klavyede Alt ve yukarı veya aşağı oklarını kullanın.');
   }
   const mark = element('span', 'task-mark');
   mark.setAttribute('aria-hidden', 'true');
@@ -118,12 +103,10 @@ function taskRow(task, carry = false) {
     const date = parseDate(task.date);
     text.append(element('small', 'task-date', date ? `${shortDate(date)} ${date.getFullYear()}` : task.date));
   }
-  toggle.append(mark); edit.append(text); control.append(toggle, edit);
-  taskMarkObserver?.observe(edit);
+  toggle.append(mark, text); control.append(toggle);
   // Keep the clicked action alive until its click can finish the previous form.
   // Otherwise blur autosave can replace the row between pointerdown and click.
   toggle.addEventListener('pointerdown', preserveTaskDraft);
-  edit.addEventListener('pointerdown', preserveTaskDraft);
   toggle.addEventListener('click', () => {
     if (!finishEditor()) return;
     const current = tasks.find(value => value.id === task.id);
@@ -137,12 +120,6 @@ function taskRow(task, carry = false) {
     // Restore keyboard focus without changing the user's scroll position.
     const replacement = (carry ? carryHost : dayLists.get(task.date))?.querySelector(`[data-task-id="${CSS.escape(task.id)}"]`);
     replacement?.querySelector('.task-toggle')?.focus({ preventScroll: true });
-  });
-  edit.addEventListener('click', () => {
-    if (!finishEditor()) return;
-    const source = carry ? carryHost : dayLists.get(task.date);
-    const row = source?.querySelector(`[data-task-id="${CSS.escape(task.id)}"]`)?.parentElement;
-    if (row) beginEdit(task.id, row, carry);
   });
   const more = button('task-more', undefined, `${task.text} — Görev işlemleri`);
   more.disabled = !canWrite;
@@ -266,12 +243,11 @@ function beginEdit(id, row, carry) {
   const save = button('edit-save', 'Kaydet');
   const error = element('p', 'edit-error'); error.setAttribute('role', 'status');
   actions.append(cancel, save); form.append(input, actions, error);
-  releaseTaskMarks(row);
   row.replaceChildren(form);
   let finished = false;
   const restoreFocus = () => {
     const source = carry ? carryHost : dayLists.get(task.date);
-    source?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-edit-target')?.focus({ preventScroll: true });
+    source?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-toggle')?.focus({ preventScroll: true });
   };
   const finish = (discard = false) => {
     if (finished) return true;
@@ -463,7 +439,6 @@ function listFor(date) {
 
 function renderCarryover() {
   if (!carryHost) return;
-  releaseTaskMarks(carryHost);
   carryHost.replaceChildren();
   const past = tasks.filter(task => task.date < visibleToday && parseDate(task.date))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -497,7 +472,6 @@ function refreshTasks(preserveEditor = false) {
   for (const [date, list] of dayLists) {
     const editingRow = preserveEditor && editor?.kind === 'edit' ? [...list.children].find(row => row.contains(editor.input)) : null;
     const daily = tasks.filter(task => task.date === date);
-    releaseTaskMarks(list);
     list.replaceChildren(...sessionOrder.order(daily, date).map(task => editingRow && task.id === editor.taskId ? editingRow : taskRow(task)));
     const progress = daySections.get(date).querySelector('.day-progress');
     if (progress) {
@@ -524,7 +498,6 @@ function setDayOpen(date, open) {
 }
 function renderWeek() {
   taskDrag?.cancel();
-  releaseTaskMarks(app);
   app.replaceChildren();
   dayLists.clear();
   daySections.clear();
@@ -726,7 +699,7 @@ taskDrag = setupTaskDrag({
     }
     sessionOrder.acceptMove(tasks, id);
     refreshTasks();
-    dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-edit-target')?.focus({ preventScroll: true });
+    dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-toggle')?.focus({ preventScroll: true });
     return true;
   }
 });

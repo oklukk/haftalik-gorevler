@@ -41,7 +41,7 @@ def layouts(page, brand):
             assert m['brand']['h']==m['nav']['h']==52 and m['header']['h']==108,m
             assert abs(m['logo']['y']+m['logo']['h']/2-m['brand']['y']-26)<.1
             assert m['logo']['x']==m['brand']['x'] and m['logo']['x']+132<m['gear']['x']
-            assert m['gear']['w']==m['gear']['h']==(35.75 if brand=='evudo' else 40) and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert m['gear']['w']==m['gear']['h']==(35.75 if brand in ['evudo','evudo-current'] else 40) and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             rows.append({'width':width,'height':height,**m})
             if width in [320,390,768] and height==844:page.screenshot(path=f'/tmp/evudo-{brand}-{width}.png')
     return rows
@@ -50,7 +50,7 @@ def layouts(page, brand):
 def check(browser,url,target,old_brand='envudo'):
     old_name='Envudo' if old_brand=='envudo' else 'Evudo'
     old_prefix='envudo' if old_brand=='envudo' else 'evudo'
-    old_version={'envudo':'1.12.0/v20','evudo-old':'1.13.0/v21','evudo':'1.14.0/v22'}[old_brand]
+    old_version={'envudo':'1.12.0/v20','evudo-old':'1.13.0/v21','evudo-current':'1.14.1/v23','evudo':'1.14.0/v22'}[old_brand]
     context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,
                                 locale='tr-TR',timezone_id='Europe/Istanbul',accept_downloads=True)
     page=context.new_page();page.set_default_timeout(15000)
@@ -134,18 +134,18 @@ def check(browser,url,target,old_brand='envudo'):
     expect(page.locator('.brand-icon')).to_have_attribute('src','./icons/evudo-logo-v16.svg')
     assert page.locator('.brand-icon').evaluate('(n)=>n.complete && n.naturalHeight===325')
     assert page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==SEED
-    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v23'));
-      if(!name||keys.some(k=>k.endsWith(':v20')||k.endsWith(':v21')||k.endsWith(':v22')))return null;
+    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v24'));
+      if(!name||keys.some(k=>k.endsWith(':v23')||k.endsWith(':v20')||k.endsWith(':v21')||k.endsWith(':v22')))return null;
       const r=await(await caches.open(name)).match(new URL('icons/evudo-logo-v16.svg',location.href));return [...new Uint8Array(await r.arrayBuffer())]};''')
     assert bytes(cached)==(ROOT/'icons/evudo-logo-v16.svg').read_bytes()
     assert not errors,errors
     context.close()
-    print(f'PASS: real published {old_version} -> 1.14.1/v23: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V16 cache and offline',flush=True)
+    print(f'PASS: real published {old_version} -> 1.14.2/v24: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V16 cache and offline',flush=True)
     print(f'PASS: old {old_name} backup download+Evudo merge, unchanged JSON schema/tasks, Evudo download/share metadata, fixed title through week+all information screens; 21 before/after layouts, 132×35.75 logo and unchanged header/gear centre',flush=True)
 
 
 if __name__=='__main__':
-    for commit,brand in [(PUBLISHED,'envudo'),(SETTINGS_BASELINE,'evudo-old'),('11d006142335bc3c2786f4d44c5c6cabb109bd97','evudo')]:
+    for commit,brand in [(PUBLISHED,'envudo'),(SETTINGS_BASELINE,'evudo-old'),('11d006142335bc3c2786f4d44c5c6cabb109bd97','evudo'),('f2182b06d1b11a9aea13826604a20abbcb8532e6','evudo-current')]:
         with TemporaryDirectory(prefix='evudo-published-') as directory:
             target=Path(directory)/'haftalik-gorevler';target.mkdir()
             archive=subprocess.check_output(['git','archive',commit],cwd=ROOT)

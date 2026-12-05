@@ -14,9 +14,14 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = 'd79544f9401aa304c52e0dbf550e3453ab854c25'
+BASELINE = 'f2182b06d1b11a9aea13826604a20abbcb8532e6'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
+
+
+def edit_task(page, control):
+    control.locator('..').locator('.task-more').click()
+    page.locator('.task-edit-action').click()
 
 
 def load(browser,url,width=390,mobile=True):
@@ -59,6 +64,9 @@ def compare_normal(browser,before,after):
             for index,day in enumerate(page.locator('.day').all()):
                 day.evaluate('(n)=>scrollTo({top:n.getBoundingClientRect().top+scrollY,behavior:"instant"})')
                 page.wait_for_timeout(50)
+                # Only the approved circle size/alignment differs; its geometry
+                # is asserted separately in browser_checkbox.py. Keep all other pixels strict.
+                day.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="hidden")')
                 sections.append(day.screenshot(path=f'/tmp/header-day-{name}-{width}-{index}.png'))
             pictures.append(sections)
             page.locator('#capture-spacer').evaluate('(n)=>n.remove()')
@@ -82,7 +90,7 @@ def compare_normal(browser,before,after):
         assert pictures[0]==pictures[1],f'Gün/görev görünümü değişti: {width}'
         assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
         assert panels[0]==panels[1],f'Görev işlem penceresinin görünümü değişti: {width}'
-    print('PASS: all day/task pixels including marks and task-menu pixels equal; approved Settings V2 structure checked at 320/375/390/412 px ; intentional Settings/header changes measured independently')
+    print('PASS: all unchanged day/task pixels (approved circle excluded) and task-menu pixels equal; approved Settings V2 structure checked at 320/375/390/412 px ; intentional Settings/header changes measured independently')
 
 
 def interactions(browser,url):
@@ -107,13 +115,13 @@ def interactions(browser,url):
                 else:page.mouse.move(source['x'],source['y']);page.mouse.down()
                 page.wait_for_timeout(hold)
                 expect(row(id)).to_have_class('task-row is-dragging')
-                control(id).locator('.task-edit-target').dispatch_event('click',{'detail':0})
+                control(id).locator('.task-toggle').dispatch_event('click',{'detail':0})
                 assert stored()==before and writes()==count
                 if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                 else:page.mouse.up()
                 # Legacy MouseEvents and mismatched IDs/detail=0 all belong to the
                 # consumed gesture, and repeated compatibility events stay blocked.
-                control(id).locator('.task-edit-target').evaluate('(n)=>{n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}));n.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:999,detail:1}));n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));}')
+                control(id).locator('.task-toggle').evaluate('(n)=>{n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}));n.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:999,detail:1}));n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));}')
                 assert stored()==before and writes()==count,(mode,id,hold)
                 expect(page.locator('.is-dragging,.drag-peer')).to_have_count(0)
                 assert row(id).evaluate('(n)=>n.style.transform')==''

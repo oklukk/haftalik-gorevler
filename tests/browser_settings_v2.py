@@ -40,7 +40,7 @@ def layout(page):
 def menu(page):
     expect(page.locator('.settings-section-title')).to_have_text(['Veriler ve güncelleme','Yardım ve bilgi'])
     expect(page.locator('.settings-section-title .icon')).to_have_count(0)
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.1')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
     expect(page.locator('.app-version .icon')).to_have_count(0)
     assert page.locator('#settings-title').evaluate('(n)=>{const s=getComputedStyle(n);return [s.fontSize,s.fontWeight]}')==['16px','600']
     assert page.locator('.settings-section-title').evaluate_all('(ns)=>ns.every(n=>{const s=getComputedStyle(n);return s.fontSize==="13px"&&s.fontWeight==="500"})')

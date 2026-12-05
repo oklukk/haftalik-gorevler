@@ -44,8 +44,8 @@ test('Dört ekranın içeriği, yerleşik FAQ ve sabit metin tarihleri düzenlid
   assert(renderInformation(name,doc).textContent.includes('Son güncelleme: 3 Aralık 2026'));
  }
  const help=renderInformation('help',doc).textContent;
- assert(help.includes('Görev metnine dokunarak düzenleyebilir'));
- assert(help.includes('soldaki yuvarlak işaretle tamamlayabilir'));
+ assert(help.includes('Görev metnine veya başındaki yuvarlak işarete dokunarak görevi tamamlayabilir'));
+ assert(help.includes('Sağdaki üç nokta menüsünden görevi düzenleyebilir, kopyalayabilir, tarihini değiştirebilir veya silebilirsiniz.'));
 });
 
 test('Merkezi yapılandırma boş iletişimleri gizler; gerçek değerler ve sürüm kendiliğinden görünür',()=>{

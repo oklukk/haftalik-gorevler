@@ -8,7 +8,7 @@ import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, KEY, QuietHandler
-from browser_interactions import load
+from browser_interactions import load, edit_task
 
 WIDTHS=[320,360,375,390,412,768]
 TITLES={'help':'Yardım','privacy':'Gizlilik ve Veri Güvenliği','terms':'Kullanım Koşulları','about':'Hakkında ve İletişim'}
@@ -99,10 +99,10 @@ def session_checks(browser,url,mobile):
     assert visible()==initial
     expect(page.locator('.today .day-count')).to_have_text('3/5 tamamlandı')
     expect(page.locator('.day-progress')).to_have_attribute('aria-valuenow','60')
-    task('D').locator('.task-edit-target').focus();page.keyboard.press('Alt+ArrowUp')
+    task('D').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp')
     assert visible()==['A','C','E','D','B']
     assert [t['id'] for t in stored() if t['date']=='2026-11-12' and t['completed']]==['C','D','B']
-    task('C').locator('.task-edit-target').focus();page.keyboard.press('Alt+ArrowDown')
+    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowDown')
     assert visible()==['A','D','E','C','B']
     client=context.new_cdp_session(page)
     def point(node,f=.5):
@@ -147,7 +147,7 @@ def session_checks(browser,url,mobile):
     # The visual order survives CRUD, navigation, and both kinds of dialogs.
     activate(page.locator('.today .add'));page.locator('.editor textarea').fill('Yeni görev');activate(page.locator('.edit-save'))
     new=stored()[-1];assert visible()==['E','B','A',new['id'],'D','C']
-    activate(task('A').locator('.task-edit-target'));page.locator('.task-edit textarea').fill('Düzenlenen A');activate(page.locator('.edit-save'))
+    edit_task(page,task('A'));page.locator('.task-edit textarea').fill('Düzenlenen A');activate(page.locator('.edit-save'))
     assert visible()==['E','B','A',new['id'],'D','C']
     def menu(id):activate(task(id).locator('..').locator('.task-more'))
     menu(new['id']);activate(page.locator('.task-delete-action'));activate(page.locator('.task-delete-confirm'))
@@ -179,14 +179,14 @@ def session_checks(browser,url,mobile):
     page.reload();assert visible()==normal and stored()==records
     # An invalid/quota-blocked editor is the same live DOM node on return, even
     # when normal grouping moves its row. Its unsaved text/focus must survive.
-    toggle('E');records=stored();activate(task('A').locator('.task-edit-target'))
+    toggle('E');records=stored();edit_task(page,task('A'))
     field=page.locator('.task-edit textarea');field.fill('• ')
     def background():
         page.evaluate('''()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));
           Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));}''')
     background();expect(field).to_have_value('• ');expect(field).to_be_focused();assert stored()==records
     activate(page.locator('.edit-cancel'))
-    activate(task('A').locator('.task-edit-target'));field=page.locator('.task-edit textarea');field.fill('Kota taslağı\n• ')
+    edit_task(page,task('A'));field=page.locator('.task-edit textarea');field.fill('Kota taslağı\n• ')
     page.evaluate('''key=>{window.resumeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return resumeSet.call(this,k,v);};}''',KEY)
     background();expect(field).to_have_value('Kota taslağı\n• ');expect(field).to_be_focused();assert stored()==records
     page.evaluate('()=>{Storage.prototype.setItem=window.resumeSet;}');activate(page.locator('.edit-cancel'))
