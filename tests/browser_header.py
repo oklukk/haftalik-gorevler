@@ -27,14 +27,14 @@ def metrics(page):
 def check_metrics(page):
     m=metrics(page);h,b,n=m['header'],m['brand'],m['nav']
     assert m['logo']['width']==132 and abs(m['logo']['height']-35.75)<.1
-    assert m['gear']['width']==m['gear']['height']==40
-    assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
+    assert m['gear']['width']==m['gear']['height']==35.75
+    assert settings_target_size(page)=={'visual':[35.75,35.75],'target':[44,44],'hits':True}
     assert b['height']==52 and n['height']>=52
     for arrow in m['arrows']:assert arrow['width']==arrow['height']==44
     assert b['x']==n['x'] and b['right']==n['right']
-    assert m['logo']['x']==n['x'] and m['gear']['right']==n['right']
+    assert m['logo']['x']==n['x'] and abs(m['gear']['right']+2.125-n['right'])<.1
     assert abs(m['logo']['y']+m['logo']['height']/2-b['y']-b['height']/2)<.1
-    assert abs(m['gear']['y']+20-b['y']-b['height']/2)<.1
+    assert abs(m['gear']['y']+m['gear']['height']/2-b['y']-b['height']/2)<.1
     assert abs(b['y']-h['y']-m['padding'][0])<.1
     assert abs(n['y']-b['bottom'])<.1
     assert abs(h['height']-b['height']-n['height']-sum(m['padding']))<.1
@@ -111,7 +111,7 @@ def layout_scrolling(browser,url):
     else:client.send('Emulation.setSafeAreaInsets',{'insets':{'top':0,'left':0,'right':0,'bottom':0}})
     Path('/tmp/header-measurements.json').write_text(json.dumps({'viewports':rows,'safeArea':safe},ensure_ascii=False,indent=2))
     assert not errors,errors;context.close()
-    print('PASS: 7 widths × 3 heights, dimensions/alignment/40px visual+44px native hit area, initial Today/sticky scroll/return/weeks/legacy/orientation/text scale; safe area: '+safe,flush=True)
+    print('PASS: 7 widths × 3 heights, dimensions/alignment/35.75px visual+44px native hit area, initial Today/sticky scroll/return/weeks/legacy/orientation/text scale; safe area: '+safe,flush=True)
 
 
 def forms_layers(browser,url):

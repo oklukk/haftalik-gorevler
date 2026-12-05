@@ -26,7 +26,7 @@ def check_information(browser,url):
     page.locator('.today .add').tap();page.locator('.editor textarea').fill('Bilgi ekranlarında korunan taslak')
     page.locator('.settings-button').scroll_into_view_if_needed();y=page.evaluate('scrollY')
     page.locator('.settings-button').tap()
-    expect(page.locator('.settings-section-title').last).to_have_text('Yardım ve Bilgi')
+    expect(page.locator('.settings-section-title').last).to_have_text('Yardım ve bilgi')
     old_controls=['.export-backup','.import-backup','.check-updates','.app-version']
     for selector in old_controls:expect(page.locator(selector)).to_be_visible()
     privacy_sections=None
@@ -60,7 +60,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.13.0')
+                expect(page.locator('.info-document')).to_contain_text('1.14.0')
                 expect(page.locator('.info-document')).to_contain_text('Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.')
                 expect(page).to_have_title('Evudo - Haftalık görevler')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
@@ -84,19 +84,23 @@ def check_information(browser,url):
     page.locator('.settings-button').tap();page.locator('.information-terms').tap();page.locator('.sheet-close').tap()
     expect(page.locator('.settings-sheet')).not_to_be_visible()
     page.locator('.settings-button').tap();expect(page.locator('#settings-title')).to_have_text('Ayarlar')
-    # Help/back must not reset an existing restore preview or its chosen mode.
+    # Back cancels the separate restore screen; information cannot revive it.
     with page.expect_download() as event:page.locator('.export-backup').click()
     backup=json.loads(Path(event.value.path()).read_text())
     page.locator('.backup-file').set_input_files({'name':'backup.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
     expect(page.locator('.restore-preview')).to_be_visible()
     page.locator('.restore-mode').select_option('replace')
+    page.locator('.sheet-back').click()
+    expect(page.locator('.restore-preview')).to_be_hidden();expect(page.locator('.restore-mode')).to_have_value('merge')
+    expect(page.locator('.import-backup')).to_be_focused()
     page.locator('.information-privacy').click();page.locator('.sheet-back').click()
-    expect(page.locator('.restore-preview')).to_be_visible();expect(page.locator('.restore-mode')).to_have_value('replace')
+    expect(page.locator('.restore-preview')).to_be_hidden()
+    page.locator('.backup-file').set_input_files({'name':'backup.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
     page.locator('.restore-cancel').click();page.locator('.sheet-close').click()
     page.locator('.editor textarea').focus();page.keyboard.press('Escape')
     # A shorter viewport forces a real menu scroll; verify nonzero scroll
     # positions, not only the all-visible menu at the default viewport height.
-    page.set_viewport_size({'width':375,'height':600})
+    page.set_viewport_size({'width':375,'height':480})
     page.evaluate('scrollTo(0,120)')
     page.locator('.settings-button').evaluate('(n)=>n.focus({preventScroll:true})')
     app_y=page.evaluate('scrollY');assert app_y>0

@@ -37,7 +37,7 @@ def settings_checks(browser,url):
             page.set_viewport_size({'width':width,'height':height})
             assert page.locator('.settings-content').evaluate('(n)=>n.lastElementChild.matches(".app-version")')
             for selector in ['.settings-section-title']:
-                assert page.locator(selector).evaluate_all('(nodes)=>nodes.every(n=>getComputedStyle(n).fontSize==="15px"&&getComputedStyle(n).fontWeight==="600")')
+                assert page.locator(selector).evaluate_all('(nodes)=>nodes.every(n=>getComputedStyle(n).fontSize==="13px"&&getComputedStyle(n).fontWeight==="500")')
             page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop=n.scrollHeight')
             heading_visible()
             version=page.locator('.app-version').bounding_box();sheet=page.locator('.settings-sheet').bounding_box()
@@ -56,20 +56,21 @@ def settings_checks(browser,url):
                 if name=='privacy' and width in [320,390] and height==568:page.screenshot(path=f'/tmp/session-privacy-{width}.png')
                 page.locator('.sheet-back').tap();expect(entry).to_be_focused()
                 assert abs(page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop')-menu_y)<=1
-    # Restore preview remains the same object/state after help navigation.
+    # Leaving the operation screen cancels its pending import before Help.
     with page.expect_download() as event:page.locator('.export-backup').click()
     raw=Path(event.value.path()).read_bytes()
     page.locator('.backup-file').set_input_files({'name':'backup.json','mimeType':'application/json','buffer':raw})
     page.locator('.restore-mode').select_option('replace')
+    page.locator('.sheet-back').click();expect(page.locator('.import-backup')).to_be_focused()
     page.locator('.information-help').click();page.locator('.sheet-back').click()
-    expect(page.locator('.restore-mode')).to_have_value('replace');expect(page.locator('.restore-preview')).to_be_visible()
+    expect(page.locator('.restore-mode')).to_have_value('merge');expect(page.locator('.restore-preview')).to_be_hidden()
     page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
     expect(page.locator('.settings-button')).to_be_focused()
     # Viewport resizes can clamp the original scroll; closing must still avoid a jump.
     expect(page.locator('.editor textarea')).to_have_value('Ayarlar sırasında korunan taslak')
     page.locator('.editor .edit-cancel').click()
     assert not errors,errors;context.close()
-    print('PASS: sticky Settings+4 screens at 6 widths/568+667 heights, opaque/wrapping header, 44px controls, 15px/600 sections, last centered version, scroll/focus, draft and restore preview',flush=True)
+    print('PASS: sticky Settings+4 screens at 6 widths/568+667 heights, opaque/wrapping header, 44px controls, 13px/500 sections, last centered version, scroll/focus, draft and restore preview',flush=True)
 
 
 def session_checks(browser,url,mobile):

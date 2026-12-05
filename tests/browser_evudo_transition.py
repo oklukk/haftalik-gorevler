@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, KEY, QuietHandler
 
 PUBLISHED = '97e84b8f1e64ea51ec8666eaaec2dfa9638bc3a5'
+SETTINGS_BASELINE = 'd79544f9401aa304c52e0dbf550e3453ab854c25'
 SEED = [dict(id=id,date='2026-11-12',text=text,completed=done) for id,text,done in [
     ('C','Üçüncü sıradan taşınmış görev\n• İstanbul\n• ',False),
     ('B','Önceden tamamlanan görev',True),('A','İlk görev',False)]]
@@ -40,13 +41,16 @@ def layouts(page, brand):
             assert m['brand']['h']==m['nav']['h']==52 and m['header']['h']==108,m
             assert abs(m['logo']['y']+m['logo']['h']/2-m['brand']['y']-26)<.1
             assert m['logo']['x']==m['brand']['x'] and m['logo']['x']+132<m['gear']['x']
-            assert m['gear']['w']==m['gear']['h']==40 and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert m['gear']['w']==m['gear']['h']==(35.75 if brand=='evudo' else 40) and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             rows.append({'width':width,'height':height,**m})
             if width in [320,390,768] and height==844:page.screenshot(path=f'/tmp/evudo-{brand}-{width}.png')
     return rows
 
 
-def check(browser,url,target):
+def check(browser,url,target,old_brand='envudo'):
+    old_name='Envudo' if old_brand=='envudo' else 'Evudo'
+    old_prefix='envudo' if old_brand=='envudo' else 'evudo'
+    old_version='1.12.0/v20' if old_brand=='envudo' else '1.13.0/v21'
     context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,
                                 locale='tr-TR',timezone_id='Europe/Istanbul',accept_downloads=True)
     page=context.new_page();page.set_default_timeout(15000)
@@ -57,13 +61,13 @@ def check(browser,url,target):
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(url);page.evaluate('navigator.serviceWorker.ready')
     page.wait_for_function('navigator.serviceWorker.controller!==null')
-    expect(page).to_have_title('Envudo - Haftalık görevler')
-    old=layouts(page,'envudo')
+    expect(page).to_have_title(old_name+' - Haftalık görevler')
+    old=layouts(page,old_brand)
     values=page.evaluate('JSON.stringify(localStorage)')
     page.locator('.settings-button').tap()
     with page.expect_download() as event:page.locator('.export-backup').tap()
     backup=Path(event.value.path()).read_bytes()
-    assert event.value.suggested_filename=='envudo-haftalik-gorevler-2026-11-12.json'
+    assert event.value.suggested_filename==old_prefix+'-haftalik-gorevler-2026-11-12.json'
     data=json.loads(backup);assert data['format']=='haftalik-gorevler' and data['version']==1 and data['tasks']==SEED
     page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
     # Replace the deployed shell only after the published worker controls this
@@ -74,7 +78,7 @@ def check(browser,url,target):
     page.locator('.settings-button').tap();page.locator('.check-updates').tap()
     expect(page.locator('.activate-update')).to_be_visible()
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r=>r.waiting?.state==="installed")')
-    expect(page).to_have_title('Envudo - Haftalık görevler')
+    expect(page).to_have_title(old_name+' - Haftalık görevler')
     page.locator('.activate-update').tap()
     expect(page.locator('.update-confirmation')).to_contain_text('yedeklemeyi değerlendirin')
     assert page.evaluate('activationPosts')==0
@@ -82,13 +86,13 @@ def check(browser,url,target):
     assert json.loads(Path(event.value.path()).read_text())['tasks']==SEED
     assert page.evaluate('activationPosts')==0
     page.locator('.update-confirm-later').tap();page.wait_for_function('document.body.style.position!=="fixed"')
-    expect(page).to_have_title('Envudo - Haftalık görevler')
+    expect(page).to_have_title(old_name+' - Haftalık görevler')
     assert page.evaluate('JSON.stringify(localStorage)')==values
     page.locator('.settings-button').tap();page.locator('.check-updates').tap();page.locator('.activate-update').tap()
     other=context.new_page();other.goto(url)
     page.locator('.update-confirm-continue').tap()
     expect(page.locator('.settings-sheet > .settings-status')).to_contain_text('Diğer uygulama')
-    expect(page).to_have_title('Envudo - Haftalık görevler')
+    expect(page).to_have_title(old_name+' - Haftalık görevler')
     other.close();page.locator('.update-confirm-continue').tap()
     expect(page).to_have_title('Evudo - Haftalık görevler')
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r=>!r.waiting && r.active?.state==="activated" && r.active===navigator.serviceWorker.controller)')
@@ -97,7 +101,8 @@ def check(browser,url,target):
     assert page.locator('.today .daily-tasks .task').evaluate_all('(ns)=>ns.map(n=>n.dataset.taskId)')==['C','A','B']
     current=layouts(page,'evudo')
     for before,after in zip(old,current):
-        for key in ['brand','nav','header','gear']:assert before[key]==after[key],(key,before,after)
+        for key in ['brand','nav','header']:assert before[key]==after[key],(key,before,after)
+        for axis,size in [('x','w'),('y','h')]:assert abs(before['gear'][axis]+before['gear'][size]/2-after['gear'][axis]-after['gear'][size]/2)<.01
     Path('/tmp/evudo-layouts.json').write_text(json.dumps({'before':old,'after':current},ensure_ascii=False,indent=2))
     for control in ['.previous-week','.next-week','.next-week','.previous-week']:
         page.locator(control).tap();expect(page).to_have_title('Evudo - Haftalık görevler')
@@ -129,27 +134,28 @@ def check(browser,url,target):
     expect(page.locator('.brand-icon')).to_have_attribute('src','./icons/evudo-logo-v15.svg')
     assert page.locator('.brand-icon').evaluate('(n)=>n.complete && n.naturalHeight===325')
     assert page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==SEED
-    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v21'));
-      if(!name||keys.some(k=>k.endsWith(':v20')))return null;
+    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v22'));
+      if(!name||keys.some(k=>k.endsWith(':v20')||k.endsWith(':v21')))return null;
       const r=await(await caches.open(name)).match(new URL('icons/evudo-logo-v15.svg',location.href));return [...new Uint8Array(await r.arrayBuffer())]};''')
     assert bytes(cached)==(ROOT/'icons/evudo-logo-v15.svg').read_bytes()
     assert not errors,errors
     context.close()
-    print('PASS: real published 1.12.0/v20 -> 1.13.0/v21: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V15 cache and offline',flush=True)
-    print('PASS: old Envudo backup download+Evudo merge, unchanged JSON schema/tasks, Evudo download/share metadata, fixed title through week+all information screens; 21 before/after layouts, 132×35.75 logo and unchanged header/gear',flush=True)
+    print(f'PASS: real published {old_version} -> 1.14.0/v22: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V15 cache and offline',flush=True)
+    print(f'PASS: old {old_name} backup download+Evudo merge, unchanged JSON schema/tasks, Evudo download/share metadata, fixed title through week+all information screens; 21 before/after layouts, 132×35.75 logo and unchanged header/gear centre',flush=True)
 
 
 if __name__=='__main__':
-    with TemporaryDirectory(prefix='evudo-published-') as directory:
-        target=Path(directory)/'haftalik-gorevler';target.mkdir()
-        archive=subprocess.check_output(['git','archive',PUBLISHED],cwd=ROOT)
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:tar.extractall(target,filter='data')
-        for file in target.rglob('*'):
-            if file.is_file():os.utime(file,(1577836800,1577836800))
-        server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=directory));Thread(target=server.serve_forever,daemon=True).start()
-        try:
-            with sync_playwright() as p:
-                browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-                check(browser,f'http://127.0.0.1:{server.server_port}/haftalik-gorevler/',target)
-                browser.close()
-        finally:server.shutdown();server.server_close()
+    for commit,brand in [(PUBLISHED,'envudo'),(SETTINGS_BASELINE,'evudo-old')]:
+        with TemporaryDirectory(prefix='evudo-published-') as directory:
+            target=Path(directory)/'haftalik-gorevler';target.mkdir()
+            archive=subprocess.check_output(['git','archive',commit],cwd=ROOT)
+            with tarfile.open(fileobj=io.BytesIO(archive)) as tar:tar.extractall(target,filter='data')
+            for file in target.rglob('*'):
+                if file.is_file():os.utime(file,(1577836800,1577836800))
+            server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=directory));Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                with sync_playwright() as p:
+                    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+                    check(browser,f'http://127.0.0.1:{server.server_port}/haftalik-gorevler/',target,brand)
+                    browser.close()
+            finally:server.shutdown();server.server_close()

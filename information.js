@@ -5,7 +5,7 @@ import { PUBLIC_CONFIG } from './public-config.js';
 // privacy, run: node scripts/build-privacy.mjs (npm test checks the static copy).
 export const INFORMATION = {
   help: {
-    title: 'Yardım', icon: 'info',
+    title: 'Yardım', icon: 'help',
     questions: [
       ['Görevlerimi nasıl yönetebilirim?', 'İstediğiniz güne görev ekleyebilirsiniz. Görev metnine dokunarak düzenleyebilir, soldaki yuvarlak işaretle tamamlayabilir veya tamamlanmayı geri alabilirsiniz. Sağdaki üç nokta menüsünden düzenleme, tarih değiştirme ve silme işlemlerine ulaşabilirsiniz.'],
       ['Görevlerimi nasıl sıralayabilirim?', 'Göreve kısa bir süre (yaklaşık 400 ms) basılı tutarak aynı gün içindeki uygun konuma sürükleyebilirsiniz. Tamamlanan ve tamamlanmayan görevler kendi gruplarında sıralanır. Devreden Görevler bölümünde sürükleme yapılmaz. Klavyede Alt ve yukarı/aşağı oklarını kullanabilirsiniz.'],

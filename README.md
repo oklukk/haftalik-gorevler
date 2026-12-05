@@ -1,6 +1,6 @@
 # Evudo
 
-Güncel sürüm: 1.13.0 / PWA v21. Onaylı tipografik logo: Evudo V15; bağımsız simge: V2-C.
+Güncel sürüm: 1.14.0 / PWA v22. Onaylı tipografik logo: Evudo V15; bağımsız simge: V2-C.
 
 Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin. Türkçe, mobil öncelikli, tek sayfalı haftalık görev PWA’sı. HTML, CSS ve JavaScript kullanır; derleme, kurulum paketi, sunucu uygulaması veya harici servis gerektirmez. Başlangıçta görev listeleri boştur.
 
