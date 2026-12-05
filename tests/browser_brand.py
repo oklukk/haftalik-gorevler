@@ -85,22 +85,20 @@ def check_compact(browser,url):
             assert m['brand']['height']==52 and m['nav']['height']==52 and m['header']['height']==108,m
             assert m['logo']['width']==132 and abs(m['logo']['height']-35.75)<.1,m
             assert abs(m['logo']['y']-m['brand']['y']-(52-35.75)/2)<.1
-            assert m['gear']['width']==m['gear']['height']==40
-            assert settings_target_size(page)=={'visual':[40,40],'target':[44,44],'hits':True}
+            assert m['gear']['width']==m['gear']['height']==35.75
+            assert settings_target_size(page)=={'visual':[35.75,35.75],'target':[44,44],'hits':True}
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             if width in [320,390] and height==844:page.screenshot(path=f'/tmp/brand-home-{width}.png')
             page.locator('.settings-button').tap()
-            sections=page.locator('.settings-section-title').evaluate_all('''ns=>ns.map(n=>{const s=getComputedStyle(n),i=n.querySelector('.icon').getBoundingClientRect();return {font:s.fontSize,weight:s.fontWeight,icon:[i.width,i.height]};})''')
-            assert len(sections)==3 and all(s=={'font':'15px','weight':'600','icon':[19,19]} for s in sections),sections
+            sections=page.locator('.settings-section-title').evaluate_all('''ns=>ns.map(n=>{const s=getComputedStyle(n);return {font:s.fontSize,weight:s.fontWeight,icons:n.querySelectorAll('.icon').length};})''')
+            assert len(sections)==2 and all(s=={'font':'13px','weight':'500','icons':0} for s in sections),sections
             actions=page.locator('.sheet-action:visible').evaluate_all('''ns=>ns.map(n=>{const s=getComputedStyle(n),icons=[...n.children].filter(n=>n.classList.contains('icon')).map(n=>{const r=n.getBoundingClientRect();return {name:n.getAttribute('class'),w:r.width,h:r.height}});return {font:s.fontSize,min:s.minHeight,padding:[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft],h:n.getBoundingClientRect().height,icons};})''')
             for a in actions:
-                assert a['font']=='13px' and a['min']=='44px' and a['h']>=44,a
-                assert a['padding']==['8px','9px','8px','9px'],a
-                assert a['icons'][0]['w']==a['icons'][0]['h']==17,a
+                assert a['font']=='14px' and a['min']=='44px' and a['h']>=44,a
+                assert a['padding']==['8px','0px','8px','0px'],a
+                assert a['icons'][0]['w']==a['icons'][0]['h']==18,a
                 if len(a['icons'])>1:assert a['icons'][-1]['w']==a['icons'][-1]['h']==16,a
-            # Preserve the existing 20px flex basis and 18px icon height;
-            # this version row is deliberately outside the compact icon rules.
-            assert page.locator('.app-version .icon').evaluate('(n)=>{const r=n.getBoundingClientRect();return [r.width,r.height]}')==[20,18]
+            expect(page.locator('.app-version .icon')).to_have_count(0)
             assert page.locator('.app-version').evaluate('(n)=>getComputedStyle(n).minHeight')=='44px'
             if width==390 and height==844:
                 page.screenshot(path='/tmp/brand-settings.png')
@@ -115,7 +113,7 @@ def check_compact(browser,url):
     page.locator('.settings-button').tap()
     page.locator('.activate-update').evaluate('(n)=>n.hidden=false');page.locator('.activate-update').tap()
     only=page.locator('.update-backup > .icon')
-    assert only.evaluate('(n)=>n.getBoundingClientRect().width')==17
+    assert only.evaluate('(n)=>n.getBoundingClientRect().width')==18
     assert page.locator('.update-backup > .icon-chevron-right').count()==0
     page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
     page.set_viewport_size({'width':390,'height':844})
@@ -130,7 +128,7 @@ def check_compact(browser,url):
     assert page.locator('.app-heading').bounding_box()['y']==0
     Path('/tmp/brand-measurements.json').write_text(json.dumps(measurements,ensure_ascii=False,indent=2))
     context.close()
-    print('PASS B: all 13 decisions at 7 widths × 3 heights; long labels, 40px visual/44px real hit, no-arrow icon, unchanged task menu/version controls and sticky header',flush=True)
+    print('PASS B: Settings V2 decisions at 7 widths × 3 heights; long labels, 35.75px visual/44px real hit, no-arrow icon, unchanged task menu/version controls and sticky header',flush=True)
 
 
 if __name__=='__main__':

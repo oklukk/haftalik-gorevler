@@ -89,7 +89,7 @@ test('Service worker: alt dizin, ilk önbellek, çevrimdışı açılış ve gü
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8'), {
     URL, Request,
     self: { registration:{scope}, clients:{ async claim() {} }, addEventListener:(name,fn) => { handlers[name]=fn; } },
-    caches:{ async open(){ return cache; }, async keys(){ return [`${prefix}v20`,`${prefix}v21`,'another-app']; }, async delete(key){deleted.push(key);} },
+    caches:{ async open(){ return cache; }, async keys(){ return [`${prefix}v21`,`${prefix}v22`,'another-app']; }, async delete(key){deleted.push(key);} },
     fetch:async () => {throw new Error('Çevrimdışı');}
   });
   let pending;
@@ -101,7 +101,7 @@ test('Service worker: alt dizin, ilk önbellek, çevrimdışı açılış ve gü
   for (const file of ["privacy.html","information.js","public-config.js","icons/evudo-logo-v15.svg"]) assert(entries.has(`${scope}${file}`));
   handlers.activate({waitUntil:promise=>{pending=promise;}});
   await pending;
-  assert.deepEqual(deleted,[`${prefix}v20`]);
+  assert.deepEqual(deleted,[`${prefix}v21`]);
   for (const [path,mode,expected] of [['','navigate','./'],['app.js','cors','./app.js'],['icons/evudo-logo-v15.svg','cors','./icons/evudo-logo-v15.svg'],['?acilis=1','navigate','./index.html'],['privacy.html','navigate','./privacy.html'],['privacy.html?bilgi=1','navigate','./privacy.html']]) {
     handlers.fetch({ request:{url:scope+path,method:'GET',mode}, respondWith:promise=>{pending=promise;} });
     assert.equal((await pending).file, expected);

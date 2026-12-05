@@ -14,7 +14,7 @@ import tarfile
 from playwright.sync_api import sync_playwright, expect
 from browser_smoke import ROOT, QuietHandler
 
-BASELINE = '06cbd426'
+BASELINE = 'd79544f9401aa304c52e0dbf550e3453ab854c25'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -31,7 +31,7 @@ def load(browser,url,width=390,mobile=True):
 
 def compare_normal(browser,before,after):
     for width in [320,375,390,412]:
-        pictures=[];panels=[];settings_pictures=[];day_layouts=[]
+        pictures=[];panels=[];day_layouts=[]
         for name,url in [('before',before),('after',after)]:
             context,page=load(browser,url,width)
             page.evaluate('scrollTo(0,0)');page.wait_for_timeout(80)
@@ -65,32 +65,24 @@ def compare_normal(browser,before,after):
             page.locator('#capture-origin').evaluate('(n)=>n.remove()')
             overlays.evaluate_all('(nodes)=>nodes.forEach(n=>n.style.visibility="")')
             page.locator('.settings-button').tap()
-            # Capture the actual panel before normalizing only approved sizing.
             page.screenshot(path=f'/tmp/haftalik-settings-{name}-{width}.png')
             if name=='after':
-                # Only these approved Settings sizes differ. The independent
-                # browser_brand.py measures their actual values, including arrows.
-                page.add_style_tag(content='''.settings-section-title .icon {width:17px;height:17px;flex-basis:17px}
-                  .sheet-action {min-height:48px;padding:10px 9px;font-size:var(--font-control)}
-                  .sheet-action > .icon:first-child {width:19px;height:19px;flex-basis:19px}
-                  .sheet-action > .icon-chevron-right {width:16px;height:16px;flex-basis:20px}
-                  .sheet-action > .icon:last-child {width:16px;height:16px}''')
+                expect(page.locator('.settings-section-title')).to_have_text(['Veriler ve güncelleme','Yardım ve bilgi'])
+                expect(page.locator('.settings-section-title .icon')).to_have_count(0)
+                assert page.locator('.sheet-action:visible').evaluate_all('(ns)=>ns.every(n=>getComputedStyle(n).fontSize==="14px"&&n.getBoundingClientRect().height>=44)')
+                for selector in ['.export-backup','.import-backup','.check-updates']:
+                    expect(page.locator(selector+' > .icon-chevron-right')).to_have_count(0)
+                expect(page.locator('.information-help > .icon-chevron-right')).to_have_count(1)
+            page.locator('.sheet-close').tap();page.wait_for_function('document.body.style.position!=="fixed"')
+            page.locator('.today .task').first.locator('..').locator('.task-more').tap()
             page.locator('#app').evaluate('(n)=>n.style.visibility="hidden"')
-            settings_pictures.append(page.locator('.settings-sheet').screenshot(mask=[page.locator('.app-version')]))
+            panels.append(page.locator('.task-sheet').screenshot())
             page.locator('#app').evaluate('(n)=>n.style.visibility=""')
-            panels.append(page.evaluate("""() => {
-              const box=document.querySelector('.settings-sheet').getBoundingClientRect();
-              return ['.export-backup','.import-backup','.check-updates'].map(selector=>{
-                const node=document.querySelector(selector),r=node.getBoundingClientRect(),s=getComputedStyle(node);
-                return {x:r.x-box.x,y:r.y-box.y,w:r.width,h:r.height,font:s.fontSize,line:s.lineHeight};
-              });
-            }"""))
             context.close()
         assert pictures[0]==pictures[1],f'Gün/görev görünümü değişti: {width}'
         assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
-        assert panels[0]==panels[1],f'Mevcut Ayarlar kontrolleri değişti: {width}'
-        assert settings_pictures[0]==settings_pictures[1],f'Ayarlar paneli değişti: {width}'
-    print('PASS: all day/task pixels including marks equal; Settings equal after only approved sizing normalization at 320/375/390/412 px (version masked); intentional main header evaluated separately')
+        assert panels[0]==panels[1],f'Görev işlem penceresinin görünümü değişti: {width}'
+    print('PASS: all day/task pixels including marks and task-menu pixels equal; approved Settings V2 structure checked at 320/375/390/412 px ; intentional Settings/header changes measured independently')
 
 
 def interactions(browser,url):
