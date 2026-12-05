@@ -34,7 +34,7 @@ test('PWA ve Apple PNG boyutları, manifest/favikon yolları doğru', () => {
   assert(html.includes('rel="apple-touch-icon" href="./icons/apple-touch-icon.png"'));
 });
 
-test('Evudo V15 onaylı dosya, sabit sekme başlığı, PWA kimliği ve açıklaması', () => {
+test('Evudo V16 onaylı dosya, sabit sekme başlığı, PWA kimliği ve açıklaması', () => {
   const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   const title = 'Evudo - Haftalık görevler';
   const description = 'Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.';
@@ -48,12 +48,12 @@ test('Evudo V15 onaylı dosya, sabit sekme başlığı, PWA kimliği ve açıkla
   for (const key of ['id','scope','start_url']) assert.equal(m[key],'./');
   assert(read('information.js').includes(description));
   assert(read('settings.js').includes('evudo-haftalik-gorevler-'));
-  assert(read('sw.js').includes('./icons/evudo-logo-v15.svg'));
-  assert.equal(createHash('sha256').update(read('icons/evudo-logo-v15.svg')).digest('hex'), 'caded3cdca53e165bd830b61ad32cdcac8602c78943f677479167b24e0c59c03');
+  assert(read('sw.js').includes('./icons/evudo-logo-v16.svg'));
+  assert.equal(createHash('sha256').update(read('icons/evudo-logo-v16.svg')).digest('hex'), 'e91881b7d10398f732d2d259ab26ad8652adba78081233439e696bf883451ba3');
 });
 
-test('V15 saydam zemini ve tek küresel dikey gradyanı korur', () => {
-  const svg = fs.readFileSync(new URL('../icons/evudo-logo-v15.svg', import.meta.url), 'utf8');
+test('V16 saydam zemini ve tek küresel dikey gradyanı korur', () => {
+  const svg = fs.readFileSync(new URL('../icons/evudo-logo-v16.svg', import.meta.url), 'utf8');
   assert(svg.includes('width="1200" height="325"'));
   assert.equal((svg.match(/<linearGradient\b/g) ?? []).length, 1);
   assert(svg.includes('gradientUnits="userSpaceOnUse" x1="0" y1="7.5349375" x2="0" y2="30.2999375"'));
@@ -61,4 +61,12 @@ test('V15 saydam zemini ve tek küresel dikey gradyanı korur', () => {
     [['0%','#75A67A'],['28%','#75A67A'],['100%','#4F8659']]);
   assert.equal((svg.match(/stroke="url\(#brandGradient\)"/g) ?? []).length, 3);
   assert(!/<(?:rect|image|script|foreignObject)\b|\bon\w+=|(?:href|xlink:href)=/i.test(svg));
+});
+
+test('V16 yalnız V sağ kolunun bitiş koordinatını değiştirir', () => {
+  const read = name => fs.readFileSync(new URL('../icons/' + name, import.meta.url), 'utf8');
+  const v15=read('evudo-logo-v15.svg'), v16=read('evudo-logo-v16.svg');
+  assert.equal(v16.replace('L 51.1443706450 10.79753750','L 49.830610645 13.7679375')
+    .replace('Evudo – V16','Evudo – V15')
+    .replace('V15 geometrisi ve gradyanı korunmuştur; yalnız V sağ kolu aynı açıyla %20 uzatılmıştır.','V12 geometrisi birebir korunarak V14 gradyanı aynen aktarılmıştır.'),v15);
 });

@@ -50,7 +50,7 @@ def layouts(page, brand):
 def check(browser,url,target,old_brand='envudo'):
     old_name='Envudo' if old_brand=='envudo' else 'Evudo'
     old_prefix='envudo' if old_brand=='envudo' else 'evudo'
-    old_version='1.12.0/v20' if old_brand=='envudo' else '1.13.0/v21'
+    old_version={'envudo':'1.12.0/v20','evudo-old':'1.13.0/v21','evudo':'1.14.0/v22'}[old_brand]
     context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,
                                 locale='tr-TR',timezone_id='Europe/Istanbul',accept_downloads=True)
     page=context.new_page();page.set_default_timeout(15000)
@@ -131,21 +131,21 @@ def check(browser,url,target,old_brand='envudo'):
     page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
     context.set_offline(True);page.reload()
     expect(page).to_have_title('Evudo - Haftalık görevler')
-    expect(page.locator('.brand-icon')).to_have_attribute('src','./icons/evudo-logo-v15.svg')
+    expect(page.locator('.brand-icon')).to_have_attribute('src','./icons/evudo-logo-v16.svg')
     assert page.locator('.brand-icon').evaluate('(n)=>n.complete && n.naturalHeight===325')
     assert page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==SEED
-    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v22'));
-      if(!name||keys.some(k=>k.endsWith(':v20')||k.endsWith(':v21')))return null;
-      const r=await(await caches.open(name)).match(new URL('icons/evudo-logo-v15.svg',location.href));return [...new Uint8Array(await r.arrayBuffer())]};''')
-    assert bytes(cached)==(ROOT/'icons/evudo-logo-v15.svg').read_bytes()
+    cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v23'));
+      if(!name||keys.some(k=>k.endsWith(':v20')||k.endsWith(':v21')||k.endsWith(':v22')))return null;
+      const r=await(await caches.open(name)).match(new URL('icons/evudo-logo-v16.svg',location.href));return [...new Uint8Array(await r.arrayBuffer())]};''')
+    assert bytes(cached)==(ROOT/'icons/evudo-logo-v16.svg').read_bytes()
     assert not errors,errors
     context.close()
-    print(f'PASS: real published {old_version} -> 1.14.0/v22: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V15 cache and offline',flush=True)
+    print(f'PASS: real published {old_version} -> 1.14.1/v23: waiting, backup reminder, backup-only no activation, defer, multiple-window block, explicit activation, byte-exact localStorage/order/completed preservation, V16 cache and offline',flush=True)
     print(f'PASS: old {old_name} backup download+Evudo merge, unchanged JSON schema/tasks, Evudo download/share metadata, fixed title through week+all information screens; 21 before/after layouts, 132×35.75 logo and unchanged header/gear centre',flush=True)
 
 
 if __name__=='__main__':
-    for commit,brand in [(PUBLISHED,'envudo'),(SETTINGS_BASELINE,'evudo-old')]:
+    for commit,brand in [(PUBLISHED,'envudo'),(SETTINGS_BASELINE,'evudo-old'),('11d006142335bc3c2786f4d44c5c6cabb109bd97','evudo')]:
         with TemporaryDirectory(prefix='evudo-published-') as directory:
             target=Path(directory)/'haftalik-gorevler';target.mkdir()
             archive=subprocess.check_output(['git','archive',commit],cwd=ROOT)

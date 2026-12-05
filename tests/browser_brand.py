@@ -18,14 +18,14 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from generate_icons import render, MASKABLE_SCALE
 
 WIDTHS = [320,360,375,390,412,768,1440]
-ASSETS = ['evudo-logo-v15.svg','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','maskable-512.png']
+ASSETS = ['evudo-logo-v16.svg','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png','maskable-512.png']
 
 
 def check_icons(browser,url):
     context,page=load(browser,url)
     image=page.locator('.brand-icon')
     assert image.evaluate('(n)=>n.tagName==="IMG" && n.complete && n.naturalWidth===1200 && n.naturalHeight===325')
-    expect(image).to_have_attribute('alt','Evudo');expect(image).to_have_attribute('src','./icons/evudo-logo-v15.svg')
+    expect(image).to_have_attribute('alt','Evudo');expect(image).to_have_attribute('src','./icons/evudo-logo-v16.svg')
     expect(page).to_have_title('Evudo - Haftalık görevler')
     page.locator('.previous-week').tap();expect(page).to_have_title('Evudo - Haftalık görevler')
     page.locator('.next-week').tap();expect(page).to_have_title('Evudo - Haftalık görevler')
@@ -68,7 +68,7 @@ def check_icons(browser,url):
     page.set_viewport_size({'width':512,'height':512})
     page.set_content('<style>body{margin:0}.preview{position:relative;width:512px;height:512px}.safe{position:absolute;inset:10%;border:2px dashed #293d33;border-radius:50%;box-sizing:border-box}</style><div class="preview"><img width="512" height="512" src="data:image/png;base64,'+encoded+'"><div class="safe"></div></div>')
     page.screenshot(path='/tmp/brand-maskable-safe.png');page.close()
-    print('PASS A: exact source-generated opaque PNGs, dimensions/corners, 132px accessible V15 logo, favicon/manifest paths, all icons available offline and unchanged tasks',flush=True)
+    print('PASS A: exact source-generated opaque PNGs, dimensions/corners, 132px accessible V16 logo, favicon/manifest paths, all icons available offline and unchanged tasks',flush=True)
 
 
 def check_compact(browser,url):
