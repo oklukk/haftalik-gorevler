@@ -75,8 +75,12 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
     summary.textContent = `Yedek: ${result.total} görev · Cihazda: ${result.current} · Yeni: ${result.added} · Aynı: ${result.identical} · Çakışan: ${result.conflicts}. Birleştirmede ${result.added} görev eklenecek; ${result.conflicts} çakışmada mevcut kayıt korunacak.`;
     return result;
   }
-  function restore(replace) {
-    if (!incoming) return;
+  let restoring = false;
+  async function restore(replace) {
+    if (!incoming || restoring) return;
+    restoring = true;
+    const sequence = fileSequence, approved = incoming, approvedSnapshot = snapshot;
+    const valid = () => sequence === fileSequence && dialog.open && screen === 'restore';
     try {
       // Recheck after the preview: another tab must not be silently overwritten.
       const current = getTasks();
@@ -84,15 +88,19 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
         readPreview(); second.hidden = true;
         report('Cihazdaki görevler değişti. Güncel önizlemeyi kontrol edip yeniden onaylayın.'); return;
       }
-      if (!prepareUpdate()) { report('Açık görev taslağı kaydedilemedi. Geri yükleme yapılmadı.'); return; }
-      if (JSON.stringify(getTasks()) !== snapshot) {
+      if (!await prepareUpdate()) { report('Açık görev taslağı kaydedilemedi. Geri yükleme yapılmadı.'); return; }
+      if (!valid()) return;
+      if (JSON.stringify(getTasks()) !== approvedSnapshot) {
         readPreview(); second.hidden = true;
         report('Taslak kaydedildi. Güncellenen önizlemeyi yeniden onaylayın.'); return;
       }
-      const next = replace ? incoming : previewMerge(current, incoming).tasks;
-      if (!commitTasks(next)) { report('Kaydedilemedi. Önceki görevler korundu; yeniden deneyebilirsiniz.'); return; }
+      const next = replace ? approved : previewMerge(current, approved).tasks;
+      const saved = await commitTasks(next, approvedSnapshot, valid);
+      if (!valid()) return;
+      if (!saved) { readPreview(); second.hidden = true; report('Kaydedilemedi. Önceki görevler korundu. Güncel önizlemeyi kontrol edip yeniden onaylayın.'); return; }
       leaveScreen(true); report('Geri yükleme tamamlandı. Görevler bu cihazda kaydedildi.', importButton);
     } catch { report('Mevcut görevler okunamadı. Hiçbir kayıt değiştirilmedi.'); }
+    finally { restoring = false; }
   }
   const file = make('input', 'backup-file'); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true;
   file.addEventListener('change', async () => {
@@ -232,7 +240,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
       if (screen !== 'menu') menuFeedback = { text, anchor: check };
       if (screen === 'menu' || screen === 'update') report(text, check);
     },
-    onReady: value => { banner.hidden = !value; activate.hidden = !value; }, prepareUpdate
+    onReady: value => { banner.hidden = !value; activate.hidden = !value; }, prepareUpdate: async () => screen === 'update' && dialog.open && await prepareUpdate() && screen === 'update' && dialog.open
   });
   return { open, isOpen: () => dialog.open, preserveDraft };
 }

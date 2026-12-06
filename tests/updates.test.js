@@ -11,17 +11,17 @@ class Events {
 function boot({offline=false,waiting=false,prepare=true}={}) {
   const worker=new Events();worker.state='installed';
   const reg=new Events();reg.waiting=waiting?worker:null;reg.installing=null;
-  let calls=0,failed=false,blocked=false,prepares=0,reloads=0;
+  let calls=0,failed=false,blocked=false,prepares=0,reloads=0,posts=0;
   reg.update=async()=>{calls++;if(failed)throw Error('offline');};
   const sw=new Events();sw.controller={};sw.register=async()=>reg;
-  worker.postMessage=(data,ports)=>{assert.equal(data.type,'ACTIVATE_UPDATE');if(blocked)ports[0].peer.onmessage({data:{type:'UPDATE_BLOCKED'}});};
+  worker.postMessage=(data,ports)=>{posts++;assert.equal(data.type,'ACTIVATE_UPDATE');if(blocked)ports[0].peer.onmessage({data:{type:'UPDATE_BLOCKED'}});};
   class Channel {constructor(){this.port1={close(){}};this.port2={peer:this.port1};}}
   const statuses=[],ready=[],timers=[];
   const context={navigator:{serviceWorker:sw,onLine:!offline},MessageChannel:Channel,setTimeout:fn=>timers.push(fn),location:{reload(){reloads++;}}};
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(new URL('../updates.js',import.meta.url),'utf8').replace('export function','function')+'\nglobalThis.factory=setupUpdates;',context);
   const controller=context.factory({onStatus:text=>statuses.push(text),onReady:value=>ready.push(value),prepareUpdate:()=>{prepares++;return prepare;}});
-  return {controller,reg,worker,sw,statuses,ready,timers,get calls(){return calls;},get prepares(){return prepares;},get reloads(){return reloads;},fail(){failed=true;},block(){blocked=true;},unblock(){blocked=false;}};
+  return {controller,reg,worker,sw,statuses,ready,timers,get posts(){return posts;},get calls(){return calls;},get prepares(){return prepares;},get reloads(){return reloads;},fail(){failed=true;},block(){blocked=true;},unblock(){blocked=false;}};
 }
 
 test('Başarılı kontrol gerçek registration.update çağrısına dayanır; çevrimdışı ve hata güncel sayılmaz',async()=>{
@@ -70,4 +70,13 @@ test('Önceki başarısız denemenin zaman aşımı yeni etkinleştirme onayın�
   const statusCount=ui.statuses.length;ui.timers[0]();
   assert.equal(ui.statuses.length,statusCount);
   ui.sw.emit('controllerchange');assert.equal(ui.reloads,1);
+});
+
+test('Asenkron taslak kaydı sırasında çift onay tek işlemdir; Daha Sonra bekleyen hazırlığı iptal eder',async()=>{
+ let release;const prepare=new Promise(done=>release=done);
+ const ui=boot({waiting:true,prepare});
+ const first=ui.controller.apply(),second=ui.controller.apply();
+ await new Promise(setImmediate);assert.equal(ui.prepares,1);assert.equal(ui.posts,0);
+ ui.controller.later();release(true);await Promise.all([first,second]);
+ ui.sw.emit('controllerchange');assert.equal(ui.posts,0);assert.equal(ui.reloads,0);
 });

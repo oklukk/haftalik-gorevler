@@ -7,7 +7,7 @@ from threading import Thread
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import replace_fixture, settle_writes, ROOT, KEY, QuietHandler
 from browser_interactions import load, edit_task
 
 WIDTHS=[320,360,375,390,412,768]
@@ -64,7 +64,7 @@ def settings_checks(browser,url):
     page.locator('.sheet-back').click();expect(page.locator('.import-backup')).to_be_focused()
     page.locator('.information-help').click();page.locator('.sheet-back').click()
     expect(page.locator('.restore-mode')).to_have_value('merge');expect(page.locator('.restore-preview')).to_be_hidden()
-    page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+    page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     expect(page.locator('.settings-button')).to_be_focused()
     # Viewport resizes can clamp the original scroll; closing must still avoid a jump.
     expect(page.locator('.editor textarea')).to_have_value('Ayarlar sırasında korunan taslak')
@@ -79,13 +79,13 @@ def session_checks(browser,url,mobile):
     seed=page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
     seed[0]['text']='Uzun görev A\n• Süt\n• Ekmek'
     seed.append({'id':'friday','date':'2026-11-13','text':'Cuma','completed':False})
-    page.evaluate('([key,seed])=>localStorage.setItem(key,JSON.stringify(seed))',[KEY,seed]);page.reload()
+    replace_fixture(page,seed);page.reload()
     page.evaluate('''key=>{window.writes=0;window.originalSet=Storage.prototype.setItem;
       Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};}''',KEY)
     def stored():return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
     def visible():return page.locator('.today .daily-tasks .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
     def task(id):return page.locator(f'.daily-tasks [data-task-id="{id}"]')
-    def activate(node):node.tap() if mobile else node.click()
+    def activate(node):node.tap() if mobile else node.click();settle_writes(page)
     def toggle(id):
         node=task(id).locator('.task-toggle');node.scroll_into_view_if_needed();y=page.evaluate('scrollY')
         activate(node);expect(task(id).locator('.task-toggle')).to_be_focused()
@@ -99,10 +99,10 @@ def session_checks(browser,url,mobile):
     assert visible()==initial
     expect(page.locator('.today .day-count')).to_have_text('3/5 tamamlandı')
     expect(page.locator('.day-progress')).to_have_attribute('aria-valuenow','60')
-    task('D').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp')
+    task('D').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp');settle_writes(page)
     assert visible()==['A','C','E','D','B']
     assert [t['id'] for t in stored() if t['date']=='2026-11-12' and t['completed']]==['C','D','B']
-    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowDown')
+    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowDown');settle_writes(page)
     assert visible()==['A','D','E','C','B']
     client=context.new_cdp_session(page)
     def point(node,f=.5):
@@ -121,8 +121,8 @@ def session_checks(browser,url,mobile):
     def end(cancel=False):
         if mobile:client.send('Input.dispatchTouchEvent',{'type':'touchCancel' if cancel else 'touchEnd','touchPoints':[]})
         else:
-            if cancel:page.keyboard.press('Escape')
-            page.mouse.up()
+            if cancel:page.keyboard.press('Escape');settle_writes(page)
+            page.mouse.up();settle_writes(page)
         page.wait_for_timeout(80)
     # Mixed groups with unequal row heights: other-group rows never transform.
     before=stored();count=page.evaluate('writes');start('E')
@@ -201,12 +201,12 @@ def clipboard_checks(browser,url,mobile):
     texts=['İstanbul — tek satır','Birinci\nİkinci','Alışveriş\n  • Süt\n• Ekmek\n• ']
     seed=[{'id':f'copy{i}','date':'2026-11-12','text':text,'completed':i==1} for i,text in enumerate(texts)]
     seed.append({'id':'carry-copy','date':'2026-11-01','text':texts[2],'completed':False})
-    page.evaluate('([k,t])=>localStorage.setItem(k,JSON.stringify(t))',[KEY,seed]);page.reload()
+    replace_fixture(page,seed);page.reload()
     page.evaluate('''key=>{window.copyWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)copyWrites++;return set.call(this,k,v);};}''',KEY)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     def raw():return page.evaluate('(k)=>localStorage.getItem(k)',KEY)
     before=raw();order=page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
-    def activate(node):node.tap() if mobile else node.click()
+    def activate(node):node.tap() if mobile else node.click();settle_writes(page)
     def menu(id):
         more=page.locator(f'[data-task-id="{id}"]').locator('..').locator('.task-more');more.scroll_into_view_if_needed()
         y=page.evaluate('scrollY');activate(more)
@@ -215,7 +215,7 @@ def clipboard_checks(browser,url,mobile):
     for task in seed:
         y=menu(task['id']);copy=page.locator('.task-copy-action')
         if mobile:copy.tap()
-        else:copy.focus();page.keyboard.press('Enter')
+        else:copy.focus();page.keyboard.press('Enter');settle_writes(page)
         expect(page.locator('.task-sheet')).not_to_be_visible();page.wait_for_function('document.body.style.position!=="fixed"')
         expect(page.locator('.copy-notice')).to_have_text('Görev metni kopyalandı.')
         assert page.evaluate('navigator.clipboard.readText()')==task['text']
@@ -248,7 +248,7 @@ def clipboard_checks(browser,url,mobile):
     menu('copy0');activate(page.locator('.task-copy-action'));expect(page.locator('.task-copy-action')).to_be_disabled()
     expect(page.locator('.copy-notice')).to_be_hidden();activate(page.locator('.task-sheet-close'));menu('copy1')
     page.evaluate('window.finishCopy()');expect(page.locator('.task-sheet')).to_be_visible();expect(page.locator('.copy-notice')).to_be_hidden()
-    page.keyboard.press('Escape');assert raw()==before
+    page.keyboard.press('Escape');settle_writes(page);assert raw()==before
     assert page.evaluate('copyWrites')==0
     assert not errors,errors;context.close()
     print('PASS: real Clipboard API exact single/multiline/indents/trailing bullet/completed/carryover, keyboard+touch, success/denial/read-only fallback/stale async, no task/order writes ('+('touch' if mobile else 'mouse')+')',flush=True)

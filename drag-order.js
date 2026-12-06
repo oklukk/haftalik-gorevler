@@ -37,7 +37,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
     if (!state.active) return;
     if (commit && state.target && state.snapshot === getTasks()) {
       const result = drop(state.id, state.target.id, state.target.after);
-      announce(result === false ? 'Sıralama kaydedilemedi. Önceki sıra korundu.' : 'Görev sırası korundu veya güncellendi.');
+      Promise.resolve(result).then(ok => announce(ok === false ? 'Sıralama kaydedilemedi. Önceki sıra korundu.' : 'Görev sırası korundu veya güncellendi.'));
     } else announce('Sıralama iptal edildi. Önceki sıra korundu.');
   }
   function cancel() { if (gesture) consume(gesture); finish(false); }
@@ -176,7 +176,7 @@ export function setupTaskDrag({ root, getTasks, canStart, drop }) {
       return task?.date === source.date && task.completed === source.completed ? [task] : [];
     });
     const target = group[group.findIndex(task => task.id === source.id) + (event.key === 'ArrowUp' ? -1 : 1)];
-    if (target) announce(drop(source.id, target.id, event.key === 'ArrowDown') === false ? 'Sıralama kaydedilemedi.' : 'Görev sırası güncellendi.');
+    if (target) Promise.resolve(drop(source.id, target.id, event.key === 'ArrowDown')).then(ok => announce(ok === false ? 'Sıralama kaydedilemedi.' : 'Görev sırası güncellendi.'));
   });
   window.addEventListener('blur', cancel);
   window.addEventListener('scroll', () => { if (gesture && !gesture.active) cancel(); }, { passive: true });

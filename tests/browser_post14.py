@@ -7,7 +7,7 @@ from threading import Thread
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import replace_fixture, settle_writes, ROOT, KEY, QuietHandler
 from browser_interactions import load, edit_task
 
 
@@ -16,7 +16,7 @@ def interactions(browser,url,mobile):
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
     def task(id):return page.locator(f'{".carry-tasks" if id=="past" else ".today"} [data-task-id="{id}"]')
-    def activate(n):n.tap() if mobile else n.click()
+    def activate(n):n.tap() if mobile else n.click();settle_writes(page)
     before=stored()
     page.evaluate('(key)=>{window.taskWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)taskWrites++;return set.call(this,k,v)}}',KEY)
     for id in ['A','past']:
@@ -36,9 +36,9 @@ def interactions(browser,url,mobile):
         activate(page.locator('.task-edit-action'))
         expect(page.locator('.task-edit textarea')).to_have_value('Devreden görev' if id=='past' else 'Görev A')
         page.locator('.edit-cancel').click()
-    task('A').locator('.task-toggle').focus();page.keyboard.press('Space')
+    task('A').locator('.task-toggle').focus();page.keyboard.press('Space');settle_writes(page)
     expect(task('A').locator('.task-toggle')).to_have_attribute('aria-pressed','true')
-    page.keyboard.press('Enter');assert stored()==before
+    page.keyboard.press('Enter');settle_writes(page);assert stored()==before
     expect(task('A').locator('.task-toggle')).to_be_focused()
     client=context.new_cdp_session(page)
     for id in ['A','past']:
@@ -49,8 +49,8 @@ def interactions(browser,url,mobile):
             if mobile:client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
             else:page.mouse.move(point['x'],point['y']);page.mouse.down()
             page.wait_for_timeout(450);expect(page.locator('.is-dragging')).to_have_count(1 if id=='A' else 0)
-            if mobile:client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-            else:page.mouse.up()
+            if mobile:client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
+            else:page.mouse.up();settle_writes(page)
             expect(page.locator('.task-edit')).to_have_count(0);assert stored()==before
             activate(task(id).locator('.task-text'));activate(task(id).locator('.task-mark'));assert stored()==before
     page.locator('.today .add').click();page.locator('.editor textarea').fill('Geçişte kaydedilen taslak')
@@ -151,7 +151,8 @@ def lifecycle(browser,url):
     edit_task(page,page.locator(f'[data-task-id="{new["id"]}"]'))
     page.locator('.task-edit textarea').fill('Çakışan taslak')
     changed=[{**t,'text':'Başka sekmede değişen görev'} if t['id']==new['id'] else t for t in snapshot]
-    page.evaluate('''({key,tasks})=>{localStorage.setItem(key,JSON.stringify(tasks));const set=Storage.prototype.setItem;
+    replace_fixture(page,changed)
+    page.evaluate('''({key,tasks})=>{const set=Storage.prototype.setItem;
       Storage.prototype.setItem=function(k,v){if(k===key)throw new Error('quota');return set.call(this,k,v);};}''',{'key':KEY,'tasks':changed})
     page.reload();expect(page.locator('.editor textarea')).to_have_value('Çakışan taslak');assert stored()==changed
     expect(page.locator('#notice')).to_contain_text('Asıl görev değişti')
@@ -162,14 +163,15 @@ def lifecycle(browser,url):
     reviewed={'version':1,'kind':'add','id':'reviewed-new','date':'2026-11-12','text':'Açık onaylı kurtarma','start':0,'end':0,'review':True}
     page.evaluate('({key,draft})=>sessionStorage.setItem(key,JSON.stringify(draft))',{'key':draft_key,'draft':reviewed})
     page.reload();expect(page.locator('.editor textarea')).to_have_value(reviewed['text']);hide();assert stored()==changed
-    page.locator('.edit-save').click();assert stored()[:-1]==changed
+    page.locator('.edit-save').click();settle_writes(page);assert stored()[:-1]==changed
     assert stored()[-1]=={'id':'reviewed-new','date':reviewed['date'],'text':reviewed['text'],'completed':False}
     # Native tab close/pagehide persists the current visible value as well.
     page.locator('.today .add').click();page.locator('.editor textarea').fill('Sekme kapanırken kaydedilen')
     page.close();page=context.new_page();page.goto(url)
+    expect(page.locator('.day').first).to_be_visible();settle_writes(page)
     expect(page.locator('.editor,.task-edit')).to_have_count(0)
     assert stored()[-1]['text']=='Sekme kapanırken kaydedilen'
-    context.close();print('PASS: hidden/pagehide synchronous single write, empty/quota safety, draft recovery/cancel/conflict, native tab close',flush=True)
+    context.close();print('PASS: hidden/pagehide journal + single serialized write, empty/quota safety, draft recovery/cancel/conflict, native tab close',flush=True)
 
 
 if __name__=='__main__':

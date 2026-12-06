@@ -7,7 +7,7 @@ from threading import Thread
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import replace_fixture, settle_writes, ROOT, KEY, QuietHandler
 from browser_interactions import load, edit_task
 
 DRAFT_KEY='haftalik-gorevler:draft:v1:/haftalik-gorevler/'
@@ -23,7 +23,7 @@ def check_empty_bullets(browser,url,mobile):
     }''',KEY)
     def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
     def activate(selector):
-        node=page.locator(selector);node.tap() if mobile else node.click()
+        node=page.locator(selector);node.tap() if mobile else node.click();settle_writes(page)
     def open_form(kind):
         activate('.today .add') if kind=='editor' else edit_task(page,page.locator('.today [data-task-id="A"]'))
         return page.locator(f'.{kind} textarea')
@@ -91,7 +91,7 @@ def check_persistence(browser,url,mobile):
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
     def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
     def activate(selector):
-        node=page.locator(selector);node.tap() if mobile else node.click()
+        node=page.locator(selector);node.tap() if mobile else node.click();settle_writes(page)
     def add(text):
         activate('.today .add');field=page.locator('.editor textarea');field.fill(text);return field
     def edit(id):
@@ -139,7 +139,7 @@ def check_persistence(browser,url,mobile):
     # Legacy records get a delimiter only in the editor; Cancel keeps the exact
     # old record, then an explicit save can update just that same record.
     legacy={'id':'legacy-bare','date':'2026-11-12','text':'Eski\n• Süt\n•','completed':True}
-    page.evaluate('([key,task])=>{const t=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify([...t,task]));}',[KEY,legacy])
+    replace_fixture(page,stored()+[legacy])
     old_draft={'version':1,'kind':'add','id':legacy['id'],'date':legacy['date'],'text':legacy['text']+' ','start':len(legacy['text'])+1,'end':len(legacy['text'])+1}
     page.evaluate('([key,draft])=>sessionStorage.setItem(key,JSON.stringify(draft))',[DRAFT_KEY,old_draft]);page.reload()
     expect(page.locator('.editor,.task-edit')).to_have_count(0)

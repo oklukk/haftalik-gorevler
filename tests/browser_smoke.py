@@ -38,6 +38,24 @@ class QuietHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def replace_fixture(page, tasks, key=KEY):
+    # Deliberate fixture replacement uses the same transaction/head protocol;
+    # real external-corruption tests still bypass it explicitly.
+    page.evaluate('''async ([key,tasks]) => {
+      const {createTaskStore} = await import(new URL('./task-store.js', location.href));
+      await createTaskStore({storage:()=>localStorage,key,locks:navigator.locks}).change(()=>tasks);
+      dispatchEvent(new StorageEvent('storage',{key,storageArea:localStorage}));
+    }''', [key,tasks])
+
+
+def settle_writes(page):
+    page.evaluate('''async () => {
+      const key = 'haftalik-gorevler:v1:' + new URL('./', location.href).pathname;
+      if (navigator.locks?.request) await navigator.locks.request('evudo:write:' + key, {mode:'exclusive'}, () => {});
+      await new Promise(requestAnimationFrame);
+    }''')
+
+
 def settings_target_size(page):
     # The visible 35.75px button keeps a transparent 44px native hit target.
     return page.locator('.settings-button').evaluate('''n=>{
@@ -63,7 +81,7 @@ def check(browser, url):
     expect(page.locator('.today-button')).to_be_hidden()
     expect(page.locator('.carry-tasks .task')).to_have_count(2)
     expect(page.locator('.carry-tasks .task-date').first).to_have_text('30 Ekim 2026')
-    page.locator('.carry-tasks [data-task-id="old"]').locator('.task-toggle').click()
+    page.locator('.carry-tasks [data-task-id="old"]').locator('.task-toggle').click();settle_writes(page)
     expect(page.locator('.carry-tasks [data-task-id="old"]')).to_have_attribute('data-completed', 'true')
     expect(page.locator('.carry-title')).to_contain_text('(1)')
     expect(page.locator('.completed-toggle, .completed-tasks')).to_have_count(0)
@@ -71,7 +89,7 @@ def check(browser, url):
     page.locator('.today .add').click()
     expect(page.locator('.editor textarea')).to_be_focused()
     page.locator('.editor textarea').fill('Uzun Türkçe görev ' + 'ğ' * 160)
-    page.locator('.editor .edit-save').click()
+    page.locator('.editor .edit-save').click();settle_writes(page)
     expect(page.locator('.carry-tasks [data-task-id="old"]')).to_have_count(1)
     page.locator('.day-title').nth(4).click()
     expect(page.locator('.day-title').nth(4)).to_have_attribute('aria-expanded', 'false')
@@ -97,13 +115,13 @@ def check(browser, url):
     assert all(v == 'true' for v in page.locator('.day-title').evaluate_all('(nodes) => nodes.map(n => n.getAttribute("aria-expanded"))'))
     page.locator('.add').first.click()
     page.locator('.editor textarea').fill('Önceki haftaya ekle')
-    page.locator('.editor .edit-save').click()
+    page.locator('.editor .edit-save').click();settle_writes(page)
     page.locator('.next-week').click()
     page.locator('.next-week').click()
     expect(page.locator('h1')).to_have_text('Gelecek Hafta')
     page.locator('.add').last.click()
     page.locator('.editor textarea').fill('Sonraki haftaya ekle')
-    page.locator('.editor .edit-save').click()
+    page.locator('.editor .edit-save').click();settle_writes(page)
     page.locator('.today-button').click()
     expect(page.locator('h1')).to_have_text('Bu Hafta')
     records = page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
@@ -116,7 +134,7 @@ def check(browser, url):
     expect(page.locator('.completed-toggle, .completed-tasks')).to_have_count(0)
     page.locator('.previous-week').click()
     expect(page.locator('#day-2026-11-04 [data-task-id="done"]')).to_have_attribute('data-completed', 'true')
-    page.locator('#day-2026-11-04 [data-task-id="done"]').locator('.task-toggle').click()
+    page.locator('#day-2026-11-04 [data-task-id="done"]').locator('.task-toggle').click();settle_writes(page)
     page.locator('.next-week').click()
     expect(page.locator('.carry-tasks [data-task-id="done"]')).to_have_count(1)
     # Legacy hashes select the relevant week without a separate detail screen.
@@ -133,17 +151,13 @@ def check(browser, url):
     expect(page.locator('.carry-tasks [data-task-id="done"]')).to_have_count(1)
     page.locator('.today .add').click()
     page.locator('.editor textarea').fill('Çevrimdışı görev')
-    page.locator('.editor .edit-save').click()
+    page.locator('.editor .edit-save').click();settle_writes(page)
     page.reload()
     expect(page.locator('.today .tasks').first).to_contain_text('Çevrimdışı görev')
     # Once all earlier tasks are complete, the empty carryover header disappears
     # without deleting or changing the tasks saved in localStorage.
     before = page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
-    page.evaluate("""key => {
-      const records = JSON.parse(localStorage.getItem(key));
-      localStorage.setItem(key, JSON.stringify(records.map(task =>
-        task.date < '2026-11-12' ? {...task, completed: true} : task)));
-    }""", KEY)
+    replace_fixture(page, [{**task,'completed':True} if task['date']<'2026-11-12' else task for task in before])
     page.reload()
     expect(page.locator('.carryover')).to_be_hidden()
     assert len(page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')) == len(before)
@@ -154,7 +168,7 @@ def check(browser, url):
 
 def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     # Install the published main service worker first, then serve the new shell.
-    files=['index.html','app.js','dates.js','styles.css','sw.js','storage.js','settings.js','backup.js','updates.js','version.js','task-order.js','drag-order.js','icons.js','bullet-list.js','drafts.js','information.js','public-config.js','privacy.html','manifest.webmanifest','icons/envudo-logo-v8.svg','icons/evudo-logo-v15.svg','icons/evudo-logo-v16.svg']
+    files=['write-guard.js','task-store.js','index.html','app.js','dates.js','styles.css','sw.js','storage.js','settings.js','backup.js','updates.js','version.js','task-order.js','drag-order.js','icons.js','bullet-list.js','drafts.js','information.js','public-config.js','privacy.html','manifest.webmanifest','icons/envudo-logo-v8.svg','icons/evudo-logo-v15.svg','icons/evudo-logo-v16.svg']
     old_files=set(subprocess.check_output(['git','ls-tree','-r','--name-only',commit],cwd=ROOT,text=True).splitlines())
     for name in [name for name in files if name in old_files]:
         content = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
@@ -205,10 +219,10 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     page.goto(url)
     observer.close()
     page.wait_for_function('navigator.serviceWorker.getRegistration().then(r => !r.waiting && r.active?.state === "activated" && r.active === navigator.serviceWorker.controller)')
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
-    for name in ['index.html','app.js','styles.css','version.js','dates.js','storage.js','bullet-list.js','drafts.js','task-order.js','drag-order.js','icons.js','settings.js','information.js','public-config.js','privacy.html','manifest.webmanifest','icons/evudo-logo-v16.svg','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','icons/maskable-512.png']:
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v25")) && !keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    for name in ['write-guard.js','task-store.js','index.html','app.js','styles.css','version.js','dates.js','storage.js','bullet-list.js','drafts.js','task-order.js','drag-order.js','icons.js','settings.js','information.js','public-config.js','privacy.html','manifest.webmanifest','icons/evudo-logo-v16.svg','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','icons/maskable-512.png']:
         cached=page.evaluate('''async name=>{
-          const key=(await caches.keys()).find(k=>k.endsWith(':v24'));
+          const key=(await caches.keys()).find(k=>k.endsWith(':v25'));
           const response=await (await caches.open(key)).match(new URL(name,location.href));
           return response ? [...new Uint8Array(await response.arrayBuffer())] : null;
         }''',name)
@@ -220,14 +234,14 @@ def upgrade_check(browser, url, target, commit=LEGACY_COMMIT, previous="v1"):
     assert not console_errors,console_errors
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
-    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
+    page.wait_for_function('caches.keys().then(keys => keys.some(k => k.endsWith(":v25")) && !keys.some(k => k.endsWith(":v24")) && !keys.some(k => k.endsWith(":v23")) && !keys.some(k => k.endsWith(":v22")) && !keys.some(k => k.endsWith(":v21")) && !keys.some(k => k.endsWith(":v20")) && !keys.some(k => k.endsWith(":v19")) && !keys.some(k => k.endsWith(":v18")) && !keys.some(k => k.endsWith(":v17")) && !keys.some(k => k.endsWith(":v16")) && !keys.some(k => k.endsWith(":v15")) && !keys.some(k => k.endsWith(":v14")) && !keys.some(k => k.endsWith(":v13")) && !keys.some(k => k.endsWith(":v12")) && !keys.some(k => k.endsWith(":v11")) && !keys.some(k => k.endsWith(":v10")) && !keys.some(k => k.endsWith(":v7")) && !keys.some(k => k.endsWith(":v6")) && !keys.some(k => k.endsWith(":v5")) && !keys.some(k => k.endsWith(":v4")) && !keys.some(k => k.endsWith(":v1")) && !keys.some(k => k.endsWith(":v2")) && !keys.some(k => k.endsWith(":v3")))')
     context.set_offline(True)
     page.reload()
     expect(page.locator('.week-nav')).to_have_count(1)
     assert page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))') == SEED
     assert not upgrade_errors,upgrade_errors
     context.close()
-    print(f'PASS: {previous} → v24 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
+    print(f'PASS: {previous} → v25 PWA upgrade, old cache removal, unchanged existing records, offline updated shell')
 
 
 def settings_check(browser, url):
@@ -245,9 +259,9 @@ def settings_check(browser, url):
     page.evaluate('navigator.serviceWorker.ready')
     page.wait_for_function('navigator.serviceWorker.controller !== null')
     expect(page.locator('.today .day-count')).to_have_text('0/1 tamamlandı')
-    page.locator('.today .task-toggle').first.click()
+    page.locator('.today .task-toggle').first.click();settle_writes(page)
     expect(page.locator('.today .day-count')).to_have_text('1/1 tamamlandı')
-    page.locator('.today .task-toggle').first.click()
+    page.locator('.today .task-toggle').first.click();settle_writes(page)
     for width in [320,360,375,390,412]:
         page.set_viewport_size({'width':width,'height':844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -274,7 +288,7 @@ def settings_check(browser, url):
     assert abs(page.evaluate('scrollY')-y) <= 1
     expect(page.locator('.editor textarea')).to_have_value('Panel açılırken korunan taslak')
     page.locator('.settings-button').click()
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.3')
     # Downloads contain all stored records, and export/import make no network requests.
     requests=[]
     page.on('request',lambda request: requests.append(request.url))
@@ -302,25 +316,25 @@ def settings_check(browser, url):
     upload(incoming)
     expect(page.locator('.restore-summary')).to_contain_text('Yeni: 1 · Aynı: 1 · Çakışan: 1')
     assert stored()==SEED
-    page.locator('.restore-apply').click()
+    page.locator('.restore-apply').click();settle_writes(page)
     assert stored()==SEED+[incoming['tasks'][2]]
     # Identical restore is idempotent.
-    upload(incoming);page.locator('.restore-apply').click()
+    upload(incoming);page.locator('.restore-apply').click();settle_writes(page)
     assert len(stored())==6
     # Replacement needs both explicit actions; cancellation must preserve records.
     upload(exported);page.locator('.restore-mode').select_option('replace')
-    page.locator('.restore-apply').click()
+    page.locator('.restore-apply').click();settle_writes(page)
     expect(page.locator('.replace-confirmation')).to_be_visible()
     assert len(stored())==6
     page.locator('.restore-cancel').click();assert len(stored())==6
-    upload(exported);page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').click()
-    page.locator('.danger-confirm').click();assert stored()==SEED
+    upload(exported);page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').click();settle_writes(page)
+    page.locator('.danger-confirm').click();settle_writes(page);assert stored()==SEED
     # Reject invalid files and retain all data on a failed atomic write.
     for invalid in [{**exported,'version':999},{**exported,'tasks':[SEED[0],SEED[0]]},{**exported,'tasks':[{**SEED[0],'date':'2026-02-30'}]}]:
         upload(invalid);expect(page.locator('.restore-preview')).to_be_hidden();assert stored()==SEED
     upload(incoming)
     page.evaluate('() => {window.savedSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError")};}')
-    page.locator('.restore-apply').click()
+    page.locator('.restore-apply').click();settle_writes(page)
     expect(page.locator('.settings-sheet .settings-feedback')).to_contain_text('Önceki görevler korundu')
     assert stored()==SEED
     page.evaluate('() => {Storage.prototype.setItem=window.savedSetItem;}')
@@ -345,8 +359,8 @@ def live_update_check(browser,url,target):
     page.evaluate(f'localStorage.setItem({json.dumps(KEY)}, {json.dumps(json.dumps(SEED))})')
     page.reload();page.evaluate('navigator.serviceWorker.ready')
     page.wait_for_function('navigator.serviceWorker.controller !== null')
-    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v24'","const VERSION = 'v25'"))
-    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.14.2','1.14.3'))
+    (target/'sw.js').write_text((ROOT/'sw.js').read_text().replace("const VERSION = 'v25'","const VERSION = 'v26'"))
+    (target/'version.js').write_text((ROOT/'version.js').read_text().replace('1.14.3','1.14.4'))
     page.locator('.settings-button').click();page.locator('.check-updates').click()
     expect(page.locator('.activate-update')).to_be_visible()
     expect(page.locator('.settings-sheet .settings-feedback')).to_have_text('Güncelleme Hazır')
@@ -383,13 +397,13 @@ def live_update_check(browser,url,target):
     other=context.new_page();other.goto(url)
     page.locator('.update-confirm-continue').click()
     expect(page.locator('.settings-sheet .settings-feedback')).to_contain_text('Diğer uygulama')
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.3')
     other.close()
     # Wait for the actual update reload, then assert the next version. The old
     # footer is already present before activation and cannot prove completion.
     with page.expect_navigation(wait_until='domcontentloaded'):
         page.locator('.update-confirm-continue').click()
-    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Evudo · 1.14.3"')
+    page.wait_for_function('document.querySelector(".settings-sheet .app-version")?.textContent === "Evudo · 1.14.4"')
     records=page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
     assert len(records)==6 and records[:5]==SEED and records[-1]['text']=='Güncellemeden önce koru'
     context.set_offline(True)
@@ -439,44 +453,44 @@ def task_actions_check(browser,url):
     page.locator('html').evaluate('(n)=>n.style.fontSize=""')
     page.set_viewport_size({'width':390,'height':844})
     # Menu opens without completing; escape and backdrop restore safely.
-    menu('t2');page.screenshot(path='/tmp/haftalik-soft-v2-task-menu.png');page.keyboard.press('Escape');expect(page.locator('.task-sheet')).not_to_be_visible()
+    menu('t2');page.screenshot(path='/tmp/haftalik-soft-v2-task-menu.png');page.keyboard.press('Escape');settle_writes(page);expect(page.locator('.task-sheet')).not_to_be_visible()
     menu('t2');page.mouse.click(5,5);expect(page.locator('.task-sheet')).not_to_be_visible()
     menu('t2');page.locator('.task-edit-action').click()
     expect(page.locator('.task-edit textarea')).to_be_focused()
     page.screenshot(path='/tmp/haftalik-soft-v2-task-edit.png')
     assert page.locator('.task-edit textarea').evaluate('(n)=>parseFloat(getComputedStyle(n).fontSize)')>=16
-    page.locator('.task-edit textarea').fill('   ');page.locator('.edit-save').click()
+    page.locator('.task-edit textarea').fill('   ');page.locator('.edit-save').click();settle_writes(page)
     expect(page.locator('.edit-error')).to_contain_text('boş olamaz')
     page.locator('.task-edit textarea').fill('İptal taslağı');page.locator('.edit-cancel').click()
     assert next(t for t in stored() if t['id']=='t2')['text']=='Toplantı notlarını düzenle'
     menu('t2');page.locator('.task-edit-action').click()
-    page.locator('.task-edit textarea').fill('Düzenlenen görev');page.locator('.edit-save').click()
+    page.locator('.task-edit textarea').fill('Düzenlenen görev');page.locator('.edit-save').click();settle_writes(page)
     assert next(t for t in stored() if t['id']=='t2')==dict(id='t2',date='2026-11-12',text='Düzenlenen görev',completed=False)
     # Preserve an edited completed task's identity/status during date moves.
-    menu('t0');page.locator('.task-date-action').click();page.locator('.task-date-input').fill('2026-11-20');page.locator('.task-date-save').click()
+    menu('t0');page.locator('.task-date-action').click();settle_writes(page);page.locator('.task-date-input').fill('2026-11-20');page.locator('.task-date-save').click();settle_writes(page)
     assert next(t for t in stored() if t['id']=='t0')['completed'] is True
     expect(page.locator('.day-progress')).to_have_attribute('aria-valuenow','25')
     menu('old','.carry-tasks');page.locator('.task-date-action').click()
-    page.locator('.task-date-input').fill('');page.locator('.task-date-save').click()
+    page.locator('.task-date-input').fill('');page.locator('.task-date-save').click();settle_writes(page)
     expect(page.locator('.task-menu-status')).to_contain_text('Geçerli')
-    page.locator('.task-date-input').fill('2026-11-12');page.locator('.task-date-save').click()
+    page.locator('.task-date-input').fill('2026-11-12');page.locator('.task-date-save').click();settle_writes(page)
     expect(page.locator('.carry-tasks [data-task-id="old"]')).to_have_count(0)
     expect(page.locator('.today [data-task-id="old"]')).to_have_count(1)
     expect(page.locator('.day-progress')).to_have_attribute('aria-valuenow','20')
-    menu('old');page.locator('.task-date-action').click();page.locator('.task-date-input').fill('2026-10-30');page.locator('.task-date-save').click()
+    menu('old');page.locator('.task-date-action').click();settle_writes(page);page.locator('.task-date-input').fill('2026-10-30');page.locator('.task-date-save').click();settle_writes(page)
     expect(page.locator('.carry-tasks [data-task-id="old"]')).to_have_count(1)
     # All new actions work with the application offline.
     context.set_offline(True)
     menu('week','.carry-tasks');page.locator('.task-edit-action').click()
-    page.locator('.task-edit textarea').fill('Çevrimdışı düzenlendi');page.locator('.edit-save').click()
+    page.locator('.task-edit textarea').fill('Çevrimdışı düzenlendi');page.locator('.edit-save').click();settle_writes(page)
     menu('week','.carry-tasks');page.locator('.task-delete-action').click();page.locator('.task-delete-cancel').click()
     assert any(t['id']=='week' for t in stored())
-    menu('week','.carry-tasks');page.locator('.task-delete-action').click();page.locator('.task-delete-confirm').click()
+    menu('week','.carry-tasks');page.locator('.task-delete-action').click();settle_writes(page);page.locator('.task-delete-confirm').click();settle_writes(page)
     assert not any(t['id']=='week' for t in stored())
     # A quota failure retains both the original record and visible editing draft.
     menu('t2');page.locator('.task-edit-action').click();page.locator('.task-edit textarea').fill('Kaydedilemeyen taslak')
     page.evaluate('() => {window.savedSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError")};}')
-    page.locator('.edit-save').click();expect(page.locator('.task-edit textarea')).to_have_value('Kaydedilemeyen taslak')
+    page.locator('.edit-save').click();settle_writes(page);expect(page.locator('.task-edit textarea')).to_have_value('Kaydedilemeyen taslak')
     assert next(t for t in stored() if t['id']=='t2')['text']=='Düzenlenen görev'
     page.evaluate('() => {Storage.prototype.setItem=window.savedSetItem;}');page.locator('.edit-cancel').click()
     page.locator('.settings-button').click()

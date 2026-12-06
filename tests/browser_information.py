@@ -7,7 +7,7 @@ from threading import Thread
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import settle_writes, ROOT, KEY, QuietHandler
 from browser_interactions import load
 
 PAGES={'help':'Yardım','privacy':'Gizlilik ve Veri Güvenliği','terms':'Kullanım Koşulları','about':'Hakkında ve İletişim'}
@@ -52,7 +52,7 @@ def check_information(browser,url):
                 summary.tap();expect(summary.locator('..')).to_have_attribute('open','')
                 expect(summary.locator('..')).to_contain_text('Görev metnine veya başındaki yuvarlak işarete dokunarak görevi tamamlayabilir')
                 summary.tap();assert summary.locator('..').get_attribute('open') is None
-                summary.focus();page.keyboard.press('Enter');expect(summary.locator('..')).to_have_attribute('open','')
+                summary.focus();page.keyboard.press('Enter');settle_writes(page);expect(summary.locator('..')).to_have_attribute('open','')
             elif name in ['privacy','terms']:
                 expect(page.locator('.info-updated')).to_have_text('Son güncelleme: 3 Aralık 2026')
                 if name=='privacy':
@@ -60,7 +60,7 @@ def check_information(browser,url):
                     expect(page.locator('.info-document')).to_contain_text('sekme')
                     expect(page.locator('.info-document')).to_contain_text('IP adresi')
             else:
-                expect(page.locator('.info-document')).to_contain_text('1.14.2')
+                expect(page.locator('.info-document')).to_contain_text('1.14.3')
                 expect(page.locator('.info-document')).to_contain_text('Haftalık görevlerinizi kolayca ekleyin, tamamlayın ve kişisel alanınıza saygı duyan, bildirimlerle sizi bölmeyen bir uygulamada tek ekranda takip edin.')
                 expect(page).to_have_title('Evudo - Haftalık görevler')
                 assert page.locator('.info-document dt').all_text_contents()==['Uygulama adı','Uygulama sürümü','Proje sayfası']
@@ -75,7 +75,7 @@ def check_information(browser,url):
             assert abs(page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop')-menu_y)<=1
             expect(page.locator('.settings-information')).to_be_hidden()
     assert page.evaluate('infoReads')==0 and page.evaluate('infoWrites')==0
-    page.locator('.information-help').tap();page.keyboard.press('Escape')
+    page.locator('.information-help').tap();page.keyboard.press('Escape');settle_writes(page)
     expect(page.locator('.settings-sheet')).not_to_be_visible()
     page.wait_for_function('document.body.style.position!=="fixed"')
     expect(page.locator('.settings-button')).to_be_focused()
@@ -97,14 +97,14 @@ def check_information(browser,url):
     expect(page.locator('.restore-preview')).to_be_hidden()
     page.locator('.backup-file').set_input_files({'name':'backup.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
     page.locator('.restore-cancel').click();page.locator('.sheet-close').click()
-    page.locator('.editor textarea').focus();page.keyboard.press('Escape')
+    page.locator('.editor textarea').focus();page.keyboard.press('Escape');settle_writes(page)
     # A shorter viewport forces a real menu scroll; verify nonzero scroll
     # positions, not only the all-visible menu at the default viewport height.
     page.set_viewport_size({'width':375,'height':480})
     page.evaluate('scrollTo(0,120)')
     page.locator('.settings-button').evaluate('(n)=>n.focus({preventScroll:true})')
     app_y=page.evaluate('scrollY');assert app_y>0
-    page.keyboard.press('Enter')
+    page.keyboard.press('Enter');settle_writes(page)
     page.locator('.app-version').scroll_into_view_if_needed()
     entry=page.locator('.information-about');entry.scroll_into_view_if_needed()
     menu_y=page.locator('.settings-sheet').evaluate('(n)=>n.scrollTop');assert menu_y>0

@@ -7,7 +7,7 @@ from threading import Thread
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler, settings_target_size
+from browser_smoke import replace_fixture, settle_writes, ROOT, KEY, QuietHandler, settings_target_size
 from browser_interactions import load, edit_task
 
 WIDTHS=[320,360,375,390,412,768,1440]
@@ -48,9 +48,10 @@ def check_metrics(page):
 def layout_scrolling(browser,url):
     context,page=load(browser,url,mobile=True)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    page.evaluate('''key=>{const tasks=JSON.parse(localStorage.getItem(key));
+    extra=page.evaluate('''key=>{const tasks=JSON.parse(localStorage.getItem(key));
       for(let i=0;i<10;i++)tasks.push({id:'long-'+i,date:'2026-11-13',text:'Uzun listede görev '+i,completed:false});
-      localStorage.setItem(key,JSON.stringify(tasks));}''',KEY)
+      return tasks;}''',KEY)
+    replace_fixture(page,extra)
     rows=[]
     for width in WIDTHS:
         for height in [568,667,844]:
@@ -149,7 +150,7 @@ def forms_layers(browser,url):
     page.set_viewport_size({'width':390,'height':568})
     page.locator('.today [data-task-id="A"]').locator('..').locator('.task-more').tap()
     expect(page.locator('.task-sheet')).to_be_visible();assert page.locator('.task-sheet').evaluate('(n)=>n.matches(":modal")')
-    page.keyboard.press('Escape')
+    page.keyboard.press('Escape');settle_writes(page)
     page.wait_for_function('document.body.style.position!=="fixed"')
     page.locator('.settings-button').focus();page.keyboard.press('Tab')
     assert page.evaluate('document.activeElement===document.querySelector(".previous-week")')
@@ -159,7 +160,7 @@ def forms_layers(browser,url):
 
 def drag_limits(browser,url):
     context,page=load(browser,url,mobile=True)
-    page.locator('.today [data-task-id="C"] .task-toggle').tap()
+    page.locator('.today [data-task-id="C"] .task-toggle').tap();settle_writes(page)
     raw=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
     initial=page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
     client=context.new_cdp_session(page)
@@ -179,8 +180,8 @@ def drag_limits(browser,url):
             page.wait_for_timeout(160)
             assert page.evaluate('scrollY')<start_y  # upper autoscroll starts below the combined header
             if band=='brand':page.screenshot(path='/tmp/header-drag-upper-bound.png')
-            if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-            else:page.mouse.up()
+            if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
+            else:page.mouse.up();settle_writes(page)
             page.wait_for_timeout(80)
             assert page.evaluate('(k)=>localStorage.getItem(k)',KEY)==raw
             assert page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')==initial

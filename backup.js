@@ -1,4 +1,5 @@
 import { parseDate } from './dates.js';
+import { MAX_TASK_TEXT_LENGTH } from './storage.js';
 
 export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
@@ -13,7 +14,7 @@ function validateTasks(tasks) {
         !fields.every(field => Object.hasOwn(task, field)) ||
         typeof task.id !== 'string' || !task.id.trim() || task.id.length > 200 ||
         typeof task.date !== 'string' || !parseDate(task.date) ||
-        typeof task.text !== 'string' || !task.text.trim() || task.text.length > 20000 ||
+        typeof task.text !== 'string' || !task.text.trim() || task.text.length > MAX_TASK_TEXT_LENGTH ||
         typeof task.completed !== 'boolean') throw new Error('Yedekte geçersiz görev alanı veya takvim tarihi var.');
     if (ids.has(task.id)) throw new Error('Yedekte yinelenen görev kimliği var. Hiçbir kayıt değiştirilmedi.');
     ids.add(task.id);

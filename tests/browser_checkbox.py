@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tarfile
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import settle_writes, ROOT, KEY, QuietHandler
 
 BASELINE = 'f2182b06d1b11a9aea13826604a20abbcb8532e6'
 WIDTHS = [320, 360, 375, 390, 412, 768]
@@ -132,7 +132,7 @@ def native_input(browser,url):
         {**t,'completed':True} if t['id']=='pending-3' else t for t in json.loads(before)]
     expect(page.locator('.today .day-count')).to_have_text('7/15 tamamlandı')
     expect(page.locator('.day-progress')).to_have_attribute('aria-valuenow',str(7/15*100))
-    row('pending-3').locator('.task-toggle').focus();page.keyboard.press('Space')
+    row('pending-3').locator('.task-toggle').focus();page.keyboard.press('Space');settle_writes(page)
     expect(row('pending-3')).to_have_attribute('data-completed','false')
     assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)',KEY))==json.loads(before)
     before=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
@@ -143,12 +143,12 @@ def native_input(browser,url):
         if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':r['x']+11,'y':r['y']+11,'id':1}]})
         else:page.mouse.move(r['x']+11,r['y']+11);page.mouse.down()
         page.wait_for_timeout(450);expect(row('pending-3').locator('..')).to_have_class('task-row is-dragging')
-        if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-        else:page.mouse.up()
+        if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
+        else:page.mouse.up();settle_writes(page)
         assert page.evaluate('(k)=>localStorage.getItem(k)',KEY)==before
         expect(page.locator('.task-edit')).to_have_count(0)
     # Different row heights and mixed completion slots, from the actual mark.
-    row('pending-2').locator('.task-toggle').tap()
+    row('pending-2').locator('.task-toggle').tap();settle_writes(page)
     page.evaluate('scrollTo(0,document.querySelector(".today").getBoundingClientRect().top+scrollY-120)')
     page.evaluate('(key)=>{window.taskWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)taskWrites++;return set.call(this,k,v)}}',KEY)
     def point(id):
@@ -163,7 +163,7 @@ def native_input(browser,url):
         client.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[destination]})
         page.wait_for_timeout(60)
         assert page.evaluate('taskWrites')==0
-        client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
         if valid:
             assert page.evaluate('taskWrites')==1
             assert page.locator('.today .daily-tasks .task').evaluate_all('(ns)=>ns.slice(0,3).map(n=>n.dataset.taskId)')==['pending-3','pending-2','pending-1']

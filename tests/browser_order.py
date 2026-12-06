@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import settle_writes, ROOT, KEY, QuietHandler
 
 
 def check_order(browser, url):
@@ -58,8 +58,8 @@ def check_order(browser, url):
     start(task('D'));move(task('B'));end()
     assert ids()==['E','D','A','B','C','past','friday'] and writes()==2
     # A short real tap toggles without rewriting the manual order; undo restores it.
-    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
-    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
+    task('C').locator('.task-toggle').tap();settle_writes(page);assert visible()==['E','A','C','D','B']
+    task('C').locator('.task-toggle').tap();settle_writes(page);assert visible()==['E','A','C','D','B']
     assert ids()==['E','D','A','B','C','past','friday']
     before=stored();count=writes()
     # Invalid cross-group and cross-date drops do not write, toggle, or duplicate.
@@ -67,7 +67,7 @@ def check_order(browser, url):
     start(task('E'));move(task('friday'));end();assert stored()==before and writes()==count
     # Native touch cancellation rolls back the preview.
     start(task('C'));move(task('E'));end(cancel=True);assert stored()==before and writes()==count
-    start(task('C'));page.keyboard.press('Escape');end();assert stored()==before and writes()==count
+    start(task('C'));page.keyboard.press('Escape');settle_writes(page);end();assert stored()==before and writes()==count
     start(task('A'));end();assert stored()==before and writes()==count
     start(task('C'));move(task('E'));page.evaluate('dispatchEvent(new Event("blur"))');end();assert stored()==before and writes()==count
     expect(page.locator('.today .day-count')).to_have_text('2/5 tamamlandı')
@@ -129,14 +129,14 @@ def check_order(browser, url):
         if width==390:page.locator('.task-edit').screenshot(path='/tmp/haftalik-order-edit-input.png')
         page.locator('.edit-cancel').tap()
     # Keyboard alternative stays invisible in the normal UI and persists as well.
-    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp')
+    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp');settle_writes(page)
     assert visible()==['E','C','A','D','B']
     # Actual mouse Pointer Events support the same hold/drop interaction.
     page.locator('.today').evaluate('(n)=>n.scrollIntoView({block:"start",behavior:"instant"})');page.wait_for_timeout(80)
     source=point(task('A'));target=point(task('E'),.2)
     page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(450)
     expect(page.locator('.is-dragging')).to_have_count(1)
-    page.mouse.move(target['x'],target['y'],steps=5);page.mouse.up()
+    page.mouse.move(target['x'],target['y'],steps=5);page.mouse.up();settle_writes(page)
     assert visible()==['A','E','C','D','B']
     final=stored()
     context.set_offline(True);page.reload()
@@ -147,7 +147,7 @@ def check_order(browser, url):
     backup=json.loads(Path(event.value.path()).read_text());assert backup['tasks']==final
     page.locator('.backup-file').set_input_files({'name':'order.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
     expect(page.locator('.restore-preview')).to_be_visible()
-    page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').tap();page.locator('.danger-confirm').tap()
+    page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').tap();settle_writes(page);page.locator('.danger-confirm').tap();settle_writes(page)
     assert stored()==final
     page.locator('.sheet-close').tap();page.reload();assert visible()==['A','E','C','D','B']
     assert not errors,errors

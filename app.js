@@ -1,17 +1,28 @@
 import { createSessionOrder } from './task-order.js';
+import { createTaskStore, addTask, editTaskText, completeTask, moveTaskDate, deleteTask, reorderTasks, restoreTasks, WRITE_UNAVAILABLE } from './task-store.js';
 import { setupTaskDrag } from './drag-order.js';
 import { setupBulletList } from './bullet-list.js';
 import { createDraftJournal, draftRecovery } from './drafts.js';
 import { icon } from './icons.js';
 import { setupSettings } from './settings.js';
 import { dateKey, parseDate, weekDays, shortDate, fullDate, weekLabel, shiftWeek, weekTitle } from './dates.js';
-import { storageKey, readTasks, saveTasks, makeTask, normalizeTaskText, withTrailingBulletSpace } from './storage.js';
+import { storageKey, readTasks, makeTask, normalizeTaskText, withTrailingBulletSpace, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const basePath = new URL('./', import.meta.url).pathname;
 const key = storageKey(basePath);
+const taskStore = createTaskStore({ storage: () => localStorage, key, locks: navigator.locks });
 const drafts = createDraftJournal(() => sessionStorage, basePath);
+const handoffPrefix = `haftalik-gorevler:pending:v1:${basePath}:`;
+let inheritedHandoffs = [];
+function handoffJournal(token) {
+  return { token, ...createDraftJournal(() => ({
+    getItem: () => localStorage.getItem(token),
+    setItem: (_, value) => localStorage.setItem(token, value),
+    removeItem: () => localStorage.removeItem(token)
+  }), basePath) };
+}
 let tasks = [];
 let canWrite = true;
 let visibleToday = dateKey(new Date());
@@ -50,19 +61,40 @@ try {
   canWrite = false;
   showNotice('Bu cihazdaki görevler okunamadı. Tarayıcıda yerel depolamaya izin verip sayfayı yeniden açın.');
 }
-function persist(next) {
+let writeError = '';
+if (!taskStore.supported) showNotice(WRITE_UNAVAILABLE);
+async function persist(operation, signal, intent) {
   if (!canWrite) return false;
   try {
-    saveTasks(localStorage, key, next);
-    tasks = next;
+    await taskStore.change(operation, signal, intent);
+    tasks = readTasks(localStorage, key);
     sessionOrder.sync(tasks);
-    notice.hidden = true;
+    notice.hidden = true; writeError = '';
     return true;
-  } catch {
-    showNotice('Görev kaydedilemedi. Cihazın boş alanını ve tarayıcının depolama iznini kontrol edip yeniden deneyin.');
+  } catch (error) {
+    if (signal?.aborted) return false;
+    writeError = error.userMessage ?? 'Görev kaydedilemedi. Cihazın boş alanını ve tarayıcının depolama iznini kontrol edip yeniden deneyin.';
+    showNotice(writeError);
+    // Surface the latest records without losing a conflicting open form.
+    syncExternalTasks(false);
     return false;
   }
 }
+function syncExternalTasks(render = true) {
+  try {
+    const latest = readTasks(localStorage, key);
+    if (JSON.stringify(latest) === JSON.stringify(tasks)) return;
+    tasks = latest; sessionOrder.sync(tasks);
+    checkpointDraft();
+    if (render && header) {
+      const y = window.scrollY;
+      refreshTasks(true); window.scrollTo({ top: y, behavior: 'instant' });
+    }
+  } catch { canWrite = false; showNotice('Bu cihazdaki görevler okunamadı. Hiçbir kayıt değiştirilmedi; yeniden açmadan önce verilerinizi koruyun.'); }
+}
+window.addEventListener('storage', event => {
+  if ((event.key === key || event.key === null) && event.storageArea === localStorage) syncExternalTasks();
+});
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -107,12 +139,15 @@ function taskRow(task, carry = false) {
   // Keep the clicked action alive until its click can finish the previous form.
   // Otherwise blur autosave can replace the row between pointerdown and click.
   toggle.addEventListener('pointerdown', preserveTaskDraft);
-  toggle.addEventListener('click', () => {
-    if (!finishEditor()) return;
+  toggle.addEventListener('click', async () => {
+    if (toggle.disabled) return;
+    toggle.disabled = true;
+    if (editor && !await finishEditor()) { toggle.disabled = !canWrite; return; }
+    if (editor) { toggle.disabled = !canWrite; return; }
     const current = tasks.find(value => value.id === task.id);
     if (!current) return;
     const updated = { ...current, completed: !current.completed };
-    if (!persist(tasks.map(value => value.id === updated.id ? updated : value))) return;
+    if (!await persist(completeTask(updated.id, updated.completed))) { toggle.disabled = !canWrite; refreshTasks(true); return; }
     if (carry && updated.completed) retainedCompleted.add(updated.id);
     if (!updated.completed) retainedCompleted.delete(updated.id);
     refreshTasks();
@@ -126,36 +161,40 @@ function taskRow(task, carry = false) {
   more.setAttribute('aria-haspopup', 'dialog');
   more.append(icon('ellipsis', document));
   more.addEventListener('pointerdown', preserveTaskDraft);
-  more.addEventListener('click', () => {
-    if (!finishEditor()) return;
+  more.addEventListener('click', async () => {
+    if (editor && !await finishEditor()) return;
+    if (editor) return;
     openTaskMenu(task.id, more, carry);
   });
   item.append(control, more);
   return item;
 }
-function finishEditor() {
+async function finishEditor() {
   if (!editor) return true;
   if (editor.input.composing) return false;
-  const ok = editor.finish();
-  if (!ok) editor.input.focus({ preventScroll: true });
+  const active = editor;
+  const ok = await active.finish();
+  if (!ok && editor === active) active.input.focus({ preventScroll: true });
   return ok;
 }
 function preserveTaskDraft() {
   holdEditor = true;
   setTimeout(() => { if (!taskDialog?.open && !settings?.isOpen()) holdEditor = false; }, 0);
 }
+function draftSnapshot() {
+  const { input, kind, taskId, dayKey, base, requiresReview } = editor;
+  return { version: 1, kind, id: taskId, date: dayKey, text: input.value,
+    start: input.selectionStart, end: input.selectionEnd, ...(base ? { base } : {}), ...(requiresReview ? { review: true } : {}) };
+}
 function checkpointDraft() {
   if (!editor || recoveringDraft) return;
-  const { input, kind, taskId, dayKey, base, requiresReview } = editor;
-  try {
-    drafts.save({ version: 1, kind, id: taskId, date: dayKey, text: input.value,
-      start: input.selectionStart, end: input.selectionEnd, ...(base ? { base } : {}), ...(requiresReview ? { review: true } : {}) });
-  } catch {
-    showNotice('Geçici taslak korunamadı. Ayrılmadan önce Kaydet seçeneğini kullanın.');
-  }
+  try { drafts.save(draftSnapshot()); }
+  catch { showNotice('Geçici taslak korunamadı. Ayrılmadan önce Kaydet seçeneğini kullanın.'); }
 }
 function clearDraft() {
-  if (drafts.clear()) return true;
+  if (drafts.clear() && (!editor?.handoff || editor.handoff.clear()) && inheritedHandoffs.map(journal => journal.clear()).every(Boolean)) {
+    inheritedHandoffs = []; return true;
+  }
   showNotice('Geçici taslak temizlenemedi. Lütfen yeniden deneyin.');
   return false;
 }
@@ -169,27 +208,33 @@ function leavePage() {
   sessionOrder.clear(); orderResetPending = true; retainedCompleted.clear();
   if (!editor) return;
   checkpointDraft();
-  // The visible value is saved synchronously even if an IME is still ending.
-  // On validation/quota failure the form and the recovery draft remain intact.
-  editor.finish();
+  if (!editor.committed) {
+    try { editor.handoff.save(draftSnapshot()); editor.handoffRequired = true; }
+    catch { showNotice('Kapanış taslağı korunamadı. Metninizi kopyalayın veya ayrılmadan önce Kaydet seçeneğini kullanın.'); }
+  }
+  // Journal synchronously before requesting the lock. If the page freezes or
+  // closes before the async write, recovery never relies on that write finishing.
+  return editor.finish();
 }
 // Focus may move to either action without leaving the editor. In Safari a
 // pointer-pressed button may not receive focus, so also track that gesture.
-function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
+function bindTaskForm(form, input, cancel, save, finish, restoreFocus, error) {
   let insidePointer = false;
   let pendingComposition = false;
   const resize = () => {
     input.style.height = 'auto';
     input.style.height = `${input.scrollHeight}px`;
+    if (input.value.length > MAX_TASK_TEXT_LENGTH) error.textContent = TASK_TEXT_LIMIT_ERROR;
+    else if (error.textContent === TASK_TEXT_LIMIT_ERROR) error.textContent = '';
     checkpointDraft();
   };
   const list = button('edit-list', '• Liste');
   cancel.parentElement.prepend(list);
   editor.syncList = setupBulletList(input, list, resize);
-  const leave = () => {
+  const leave = async () => {
     if (editor?.input !== input || form.contains(document.activeElement) || holdEditor || settings?.isOpen()) return;
     if (input.composing) { pendingComposition = true; return; }
-    if (!finish()) input.focus({ preventScroll: true });
+    if (!await finish()) input.focus({ preventScroll: true });
   };
   form.addEventListener('pointerdown', () => {
     insidePointer = true;
@@ -199,15 +244,15 @@ function bindTaskForm(form, input, cancel, save, finish, restoreFocus) {
     if (!insidePointer && !holdEditor && !settings?.isOpen() && !form.contains(event.relatedTarget)) setTimeout(leave, 0);
   });
   form.addEventListener('submit', event => event.preventDefault());
-  form.addEventListener('keydown', event => {
+  form.addEventListener('keydown', async event => {
     if (event.key === 'Escape' && !event.isComposing && !input.composing) {
-      event.preventDefault(); if (finish(true)) restoreFocus();
+      event.preventDefault(); if (await finish(true)) restoreFocus();
     }
   });
-  cancel.addEventListener('click', () => { if (finish(true)) restoreFocus(); });
-  save.addEventListener('click', () => {
+  cancel.addEventListener('click', async () => { if (await finish(true)) restoreFocus(); });
+  save.addEventListener('click', async () => {
     if (editor?.input === input) editor.requiresReview = false;
-    if (finishEditor()) restoreFocus();
+    if (await finishEditor()) restoreFocus();
   });
   input.addEventListener('input', resize);
   input.addEventListener('compositionstart', () => { input.composing = true; });
@@ -228,6 +273,56 @@ function revealEditor() {
   const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
   if (rect.top < top || rect.bottom > bottom) editor.input.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
+function formFinisher(input, cancel, save, error, write, done) {
+  let finished = false, pending = null, controller, cancelRequested = false;
+  return (discard = false) => {
+    if (finished) return Promise.resolve(true);
+    if (pending) {
+      if (discard && clearDraft()) { cancelRequested = true; controller.abort(); }
+      return pending;
+    }
+    if (!discard && draftNeedsReview()) return Promise.resolve(false);
+    if (discard) {
+      if (!clearDraft()) return Promise.resolve(false);
+      finished = true; done(); return Promise.resolve(true);
+    }
+    if (input.value.length > MAX_TASK_TEXT_LENGTH) {
+      error.textContent = TASK_TEXT_LIMIT_ERROR; checkpointDraft(); return Promise.resolve(false);
+    }
+    checkpointDraft();
+    const active = editor;
+    const intent = {
+      token: active.handoffToken,
+      active: () => Boolean(active.handoffRequired),
+      stored: () => {
+        active.handoff.clear(); inheritedHandoffs.forEach(journal => journal.clear());
+        active.committed = true;
+      }
+    };
+    const listControl = input.parentElement.querySelector('.edit-list');
+    controller = new AbortController();
+    input.readOnly = true; save.disabled = true;
+    if (listControl) listControl.disabled = true;
+    pending = (async () => {
+      try {
+        const saved = await write(controller.signal, intent);
+        if (cancelRequested) { finished = true; done(); return true; }
+        if (!saved) { error.textContent ||= writeError; return false; }
+        clearDraft(); finished = true; done(); return true;
+      } finally {
+        pending = null; input.readOnly = false; cancel.disabled = save.disabled = false;
+        if (listControl) listControl.disabled = false;
+        if (!finished && editor === active) {
+          checkpointDraft();
+          if (active.handoffRequired) {
+            try { active.handoff.save({ ...draftSnapshot(), review: true }); } catch {}
+          }
+        }
+      }
+    })();
+    return pending;
+  };
+}
 function beginEdit(id, row, carry) {
   taskDrag?.cancel();
   const task = tasks.find(value => value.id === id);
@@ -244,31 +339,19 @@ function beginEdit(id, row, carry) {
   const error = element('p', 'edit-error'); error.setAttribute('role', 'status');
   actions.append(cancel, save); form.append(input, actions, error);
   row.replaceChildren(form);
-  let finished = false;
   const restoreFocus = () => {
     const source = carry ? carryHost : dayLists.get(task.date);
     source?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-toggle')?.focus({ preventScroll: true });
   };
-  const finish = (discard = false) => {
-    if (finished) return true;
-    if (!discard && draftNeedsReview()) return false;
-    if (discard && !clearDraft()) return false;
-    if (!discard) {
-      const text = normalizeTaskText(input.value);
-      if (!text) { error.textContent = 'Görev metni boş olamaz.'; return false; }
-      const current = tasks.find(value => value.id === id);
-      if (!current) { error.textContent = 'Görev artık bulunamıyor. Taslağı kopyalayabilir veya iptal edebilirsiniz.'; return false; }
-      if (!persist(tasks.map(value => value.id === id ? { ...value, text } : value))) {
-        error.textContent = 'Kaydedilemedi. Taslağınız burada korunuyor.'; return false;
-      }
-    }
-    if (!discard) clearDraft();
-    finished = true;
-    editor = null; refreshTasks();
-    return true;
-  };
+  const base = { ...task };
+  const finish = formFinisher(input, cancel, save, error, async (signal, intent) => {
+    const text = normalizeTaskText(input.value);
+    if (!text) { error.textContent = 'Görev metni boş olamaz.'; return false; }
+    return persist(editTaskText(base, text), signal, intent);
+  }, () => { editor = null; refreshTasks(); });
   editor = { input, finish, dayKey: task.date, taskId: id, kind: 'edit', base: { ...task } };
-  bindTaskForm(form, input, cancel, save, finish, restoreFocus);
+  editor.handoffToken = handoffPrefix + crypto.randomUUID(); editor.handoff = handoffJournal(editor.handoffToken);
+  bindTaskForm(form, input, cancel, save, finish, restoreFocus, error);
 }
 function releaseTaskMenu(restoreFocus = true) {
   if (!menuLocked) return;
@@ -352,9 +435,11 @@ function openTaskMenu(id, source, carry) {
       const label = element('label', 'date-label', 'Yeni tarih'); label.htmlFor = 'task-new-date';
       const input = element('input', 'task-date-input'); input.type = 'date'; input.value = task.date; input.id = 'task-new-date';
       const apply = button('task-date-save', 'Kaydet');
-      apply.addEventListener('click', () => {
+      apply.addEventListener('click', async () => {
+        if (apply.disabled) return;
         if (!parseDate(input.value)) { status.textContent = 'Geçerli bir takvim tarihi seçin.'; return; }
-        if (!persist(tasks.map(value => value.id === id ? { ...value, date: input.value } : value))) { status.textContent = 'Kaydedilemedi. Görevin önceki tarihi korundu.'; return; }
+        apply.disabled = true;
+        if (!await persist(moveTaskDate(task, input.value))) { status.textContent = writeError; apply.disabled = false; refreshTasks(true); return; }
         if (input.value >= visibleToday) retainedCompleted.delete(id);
         refreshTasks(); closeTaskMenu();
       });
@@ -374,8 +459,10 @@ function openTaskMenu(id, source, carry) {
       taskDialog.append(element('p', 'delete-warning', 'Bu görev kalıcı olarak silinecek.'));
       const cancel = button('task-delete-cancel', 'Vazgeç'); cancel.addEventListener('click', () => closeTaskMenu());
       const remove = button('task-delete-confirm', 'Görevi Sil');
-      remove.addEventListener('click', () => {
-        if (!persist(tasks.filter(value => value.id !== id))) { status.textContent = 'Silinemedi. Görev kaydınız korundu.'; return; }
+      remove.addEventListener('click', async () => {
+        if (remove.disabled) return;
+        remove.disabled = true;
+        if (!await persist(deleteTask(task))) { status.textContent = writeError; remove.disabled = false; refreshTasks(true); return; }
         retainedCompleted.delete(id); refreshTasks(); closeTaskMenu();
       });
       const controls = element('div', 'dialog-actions'); controls.append(cancel, remove); taskDialog.append(controls);
@@ -396,9 +483,10 @@ function listFor(date) {
   add.type = 'button';
   add.disabled = !canWrite;
   add.setAttribute('aria-label', `${fullDate(date)} için görev ekle`);
-  add.addEventListener('click', () => {
-    // Keep focus synchronous with the touch gesture so iOS opens its keyboard.
-    if (!finishEditor()) return;
+  const openEditor = async () => {
+    // No await on a fresh form: keep keyboard focus inside this input gesture.
+    if (editor && !await finishEditor()) return;
+    if (editor) return;
     const form = element('form', 'editor');
     const input = element('textarea');
     input.rows = 1;
@@ -411,47 +499,42 @@ function listFor(date) {
     const cancel = button('edit-cancel', 'İptal');
     const save = button('edit-save', 'Kaydet');
     actions.append(cancel, save);
-    form.append(input, actions);
+    const error = element('p', 'edit-error'); error.setAttribute('role', 'status');
+    form.append(input, actions, error);
     add.hidden = true;
     container.append(form);
-    let finished = false;
     const taskId = crypto.randomUUID();
-    const finish = (cancel = false) => {
-      if (finished) return true;
-      if (!cancel && draftNeedsReview()) return false;
-      if (cancel && !clearDraft()) return false;
-      const task = cancel ? null : makeTask(dayKey, input.value, editor.taskId);
-      if (task && !persist([...tasks, task])) return false;
-      if (!cancel) clearDraft();
-      finished = true;
-      editor = null;
-      if (task) refreshTasks();
-      form.remove();
-      add.hidden = false;
-      return true;
-    };
+    const finish = formFinisher(input, cancel, save, error, async (signal, intent) => {
+      const task = makeTask(dayKey, input.value, editor.taskId);
+      return !task || await persist(addTask(task), signal, intent);
+    }, () => {
+      editor = null; refreshTasks(); form.remove(); add.hidden = false;
+    });
     editor = { input, finish, dayKey, taskId, kind: 'add' };
-    bindTaskForm(form, input, cancel, save, finish, () => add.focus({ preventScroll: true }));
-  });
+    editor.handoffToken = handoffPrefix + crypto.randomUUID(); editor.handoff = handoffJournal(editor.handoffToken);
+    bindTaskForm(form, input, cancel, save, finish, () => add.focus({ preventScroll: true }), error);
+  };
+  add.openEditor = openEditor; add.addEventListener('click', openEditor);
   container.append(list, add);
   return container;
 }
 
-function renderCarryover() {
+function renderCarryover(preserveEditor = false) {
   if (!carryHost) return;
+  const editing = preserveEditor && editor?.kind === 'edit' && carryHost.contains(editor.input) ? editor.input.parentElement.parentElement : null;
   carryHost.replaceChildren();
   const past = tasks.filter(task => task.date < visibleToday && parseDate(task.date))
     .sort((a, b) => a.date.localeCompare(b.date));
   const active = past.filter(task => !task.completed || retainedCompleted.has(task.id));
-  carryHost.hidden = active.length === 0;
-  if (!active.length) return;
+  carryHost.hidden = active.length === 0 && !editing;
+  if (!active.length && !editing) return;
   const heading = element('h3');
   const toggle = button('carry-title');
   toggle.append(icon('history', document), element('span', '', `Devreden Görevler (${past.filter(task => !task.completed).length})`));
   toggle.setAttribute('aria-controls', 'carry-content');
   disclosure(toggle, carryOpen);
-  toggle.addEventListener('click', () => {
-    if (editor?.kind === 'edit' && !finishEditor()) return;
+  toggle.addEventListener('click', async () => {
+    if (editor?.kind === 'edit' && !await finishEditor()) return;
     carryOpen = !carryOpen;
     renderCarryover();
     carryHost.querySelector('.carry-title')?.focus({ preventScroll: true });
@@ -462,17 +545,20 @@ function renderCarryover() {
   body.id = 'carry-content';
   body.hidden = !carryOpen;
   const list = element('ul', 'tasks carry-tasks');
-  active.forEach(task => list.append(taskRow(task, true)));
+  active.forEach(task => list.append(editing && task.id === editor.taskId ? editing : taskRow(task, true)));
+  if (editing && !list.contains(editing)) list.append(editing);
   body.append(list);
   carryHost.append(heading, body);
 }
 function refreshTasks(preserveEditor = false) {
   taskDrag?.cancel();
-  const focused = preserveEditor && document.activeElement === editor?.input ? editor.input : null;
+  const focused = preserveEditor && editor && document.activeElement === editor.input ? editor.input : null;
   for (const [date, list] of dayLists) {
     const editingRow = preserveEditor && editor?.kind === 'edit' ? [...list.children].find(row => row.contains(editor.input)) : null;
     const daily = tasks.filter(task => task.date === date);
-    list.replaceChildren(...sessionOrder.order(daily, date).map(task => editingRow && task.id === editor.taskId ? editingRow : taskRow(task)));
+    const rows = sessionOrder.order(daily, date).map(task => editingRow && task.id === editor.taskId ? editingRow : taskRow(task));
+    if (editingRow && !rows.includes(editingRow)) rows.push(editingRow);
+    list.replaceChildren(...rows);
     const progress = daySections.get(date).querySelector('.day-progress');
     if (progress) {
       const percent = daily.length ? daily.filter(task => task.completed).length / daily.length * 100 : 0;
@@ -482,7 +568,7 @@ function refreshTasks(preserveEditor = false) {
     }
     daySections.get(date).querySelector('.day-count').textContent = daily.length ? `${daily.filter(task => task.completed).length}/${daily.length} tamamlandı` : 'Görev yok';
   }
-  if (!(preserveEditor && editor?.kind === 'edit' && carryHost?.contains(editor.input))) renderCarryover();
+  renderCarryover(preserveEditor);
   focused?.focus({ preventScroll: true });
   scheduleVisibility();
 }
@@ -552,8 +638,9 @@ function renderWeek() {
     toggle.append(element('span', 'day-count', 'Görev yok'));
     toggle.setAttribute('aria-controls', `body-${dayKey}`);
     disclosure(toggle, open);
-    toggle.addEventListener('click', () => {
-      if (editor?.dayKey === dayKey && !finishEditor()) return;
+    toggle.addEventListener('click', async () => {
+      if (editor?.dayKey === dayKey && !await finishEditor()) return;
+      if (editor?.dayKey === dayKey) return;
       setDayOpen(dayKey, !expandedDays.get(dayKey));
     });
     heading.append(toggle);
@@ -608,8 +695,9 @@ function scrollDay(date) {
     scheduleVisibility();
   });
 }
-function navigateWeek(offset) {
-  if (!finishEditor()) return;
+async function navigateWeek(offset) {
+  if (editor && !await finishEditor()) return;
+  if (editor) return;
   selectedWeek = shiftWeek(selectedWeek, offset);
   retainedCompleted.clear();
 
@@ -622,8 +710,9 @@ function navigateWeek(offset) {
     scheduleVisibility();
   }
 }
-function goToday() {
-  if (!finishEditor()) return;
+async function goToday() {
+  if (editor && !await finishEditor()) return;
+  if (editor) return;
   if (!currentWeek()) {
     selectedWeek = weekDays(parseDate(visibleToday))[0];
     retainedCompleted.clear();
@@ -633,10 +722,11 @@ function goToday() {
   setDayOpen(visibleToday, true);
   scrollDay(visibleToday);
 }
-function handleLegacyLink() {
+async function handleLegacyLink() {
   if (!location.hash.startsWith('#gun/')) return false;
   const date = parseDate(location.hash.slice(5));
-  if (!finishEditor()) return true;
+  if (editor && !await finishEditor()) return true;
+  if (editor) return true;
   history.replaceState(null, '', location.pathname + location.search);
   if (!date) return false;
   selectedWeek = weekDays(date)[0];
@@ -647,9 +737,9 @@ function handleLegacyLink() {
   scrollDay(dateKey(date));
   return true;
 }
-function refreshDate() {
+async function refreshDate() {
   const nextToday = dateKey(new Date());
-  if (nextToday === visibleToday || !finishEditor()) return;
+  if (nextToday === visibleToday || (editor && !await finishEditor()) || editor) return;
   const followingCurrent = currentWeek();
   visibleToday = nextToday;
   retainedCompleted.clear();
@@ -675,38 +765,38 @@ document.addEventListener('keydown', event => {
   }
 }, true);
 document.addEventListener('selectionchange', () => editor?.syncList());
-function resumePage() {
+async function resumePage() {
+  syncExternalTasks();
   if (orderResetPending) {
     orderResetPending = false; sessionOrder.clear();
     const y = window.scrollY; refreshTasks(true); window.scrollTo({ top: y, behavior: 'instant' });
   }
-  refreshDate();
+  await refreshDate();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(); else resumePage(); });
+document.addEventListener('visibilitychange', () => document.hidden ? leavePage() : resumePage());
 window.addEventListener('pagehide', leavePage);
 window.addEventListener('pageshow', resumePage);
 setInterval(refreshDate, 30_000);
 taskDrag = setupTaskDrag({
   root: app,
   getTasks: () => tasks,
-  canStart: () => canWrite && !editor && !taskDialog?.open && !settings?.isOpen(),
-  drop: (id, target, after) => {
-    const next = sessionOrder.move(tasks, id, target, after);
-    if (next === tasks) return true;
-    if (!persist(next)) {
-      showNotice('Sıralama kaydedilemedi. Önceki görev sırası korundu.');
-      return false;
-    }
+  canStart: () => canWrite && !taskStore.busy && !editor && !taskDialog?.open && !settings?.isOpen(),
+  drop: async (id, target, after) => {
+    const source = tasks.find(task => task.id === id);
+    if (!source) return false;
+    const snapshot = tasks;
+    const visual = sessionOrder.order(tasks, source.date);
+    if (!await persist(reorderTasks(snapshot, visual, id, target, after))) { showNotice('Sıralama kaydedilemedi. Önceki görev sırası korundu. ' + writeError); refreshTasks(true); return false; }
     sessionOrder.acceptMove(tasks, id);
     refreshTasks();
-    dayLists.get(tasks.find(task => task.id === id).date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-toggle')?.focus({ preventScroll: true });
+    dayLists.get(source.date)?.querySelector(`[data-task-id="${CSS.escape(id)}"]`)?.querySelector('.task-toggle')?.focus({ preventScroll: true });
     return true;
   }
 });
 settings = setupSettings({
   getTasks: () => readTasks(localStorage, key),
-  commitTasks: next => {
-    if (!persist(next)) return false;
+  commitTasks: async (next, snapshot, valid) => {
+    if (!await persist(restoreTasks(next, snapshot, valid))) return false;
     retainedCompleted.clear();
     refreshTasks();
     return true;
@@ -715,7 +805,37 @@ settings = setupSettings({
   afterClose: () => { holdEditor = false; },
   prepareUpdate: finishEditor
 });
-if (!handleLegacyLink()) { renderWeek(); scrollDay(visibleToday); }
+async function recoverHandoffs() {
+  if (!canWrite) return;
+  let own;
+  try { own = drafts.load(); } catch { return; }
+  const tokens = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const token = localStorage.key(i); if (token?.startsWith(handoffPrefix)) tokens.push(token); } }
+  catch { return; }
+  for (const token of tokens) {
+    const journal = handoffJournal(token);
+    try {
+      const draft = journal.load();
+      if (!draft) { journal.clear(); continue; }
+      if (!draftRecovery(draft, tasks)) { journal.clear(); continue; }
+      // Reload/back navigation retains a tab-local draft. Resume its existing
+      // review flow instead of silently retrying a previous failed save.
+      if (own?.id === draft.id && own.text === draft.text) { inheritedHandoffs.push(journal); continue; }
+      const text = normalizeTaskText(draft.text);
+      const valid = !draft.review && draft.text.length <= MAX_TASK_TEXT_LENGTH && text;
+      const operation = !valid ? null : draft.kind === 'add' ? addTask(makeTask(draft.date, draft.text, draft.id)) : editTaskText(draft.base, text);
+      if (valid && await persist(operation, undefined, { token, recover: true, active: () => true, stored: () => { journal.clear(); } })) continue;
+      // Unknown/partial/invalid/conflicting intents are never silently replayed.
+      // Reuse the existing recovery form and require the existing Save action.
+      if (!own || (own.id === draft.id && own.text === draft.text)) {
+        own = { ...draft, review: true }; drafts.save(own); inheritedHandoffs.push(journal);
+      }
+    } catch { showNotice('Kapanış taslağı okunamadı. Mevcut görevleriniz değiştirilmedi.'); }
+  }
+}
+async function initialize() {
+await recoverHandoffs();
+if (!await handleLegacyLink()) { renderWeek(); scrollDay(visibleToday); }
 // Recovery reuses the existing forms. Conflicts become an unsaved new task,
 // leaving the changed/deleted original untouched and explaining the conflict.
 if (canWrite) {
@@ -731,8 +851,13 @@ if (canWrite) {
         if (recovery.kind === 'edit') {
           const row = dayLists.get(draft.date)?.querySelector(`[data-task-id="${CSS.escape(draft.id)}"]`)?.parentElement;
           if (row) beginEdit(draft.id, row, false);
-        } else dayLists.get(draft.date)?.parentElement.querySelector('.add')?.click();
+        } else await dayLists.get(draft.date)?.parentElement.querySelector('.add')?.openEditor();
         if (editor) {
+          // Continue the same handoff across recovery/reload, including when a
+          // conflicted edit becomes a reviewed new task with a fresh task id.
+          if (inheritedHandoffs.length) {
+            editor.handoff = inheritedHandoffs[0]; editor.handoffToken = editor.handoff.token;
+          }
           if (recovery.reuseId) editor.taskId = draft.id;
           editor.requiresReview = recovery.conflict;
           editor.input.value = withTrailingBulletSpace(draft.text);
@@ -747,3 +872,6 @@ if (canWrite) {
   } catch { showNotice('Geçici taslak okunamadı. Mevcut görevleriniz değiştirilmedi.'); }
   recoveringDraft = false;
 }
+
+}
+const initialized = initialize();
