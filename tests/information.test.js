@@ -27,7 +27,7 @@ test('Statik gizlilik HTML’i ortak içerikten üretilir; JS veya görev deposu
  assert.equal(html,privacyDocument(),'information.js değiştiyse node scripts/build-privacy.mjs çalıştırın');
  assert(!/<script\b|<iframe\b|<form\b|localStorage|sessionStorage|src="https?:/i.test(html));
  assert(html.includes('href="./styles.css"'));assert(html.includes('<html lang="tr">'));
- assert(html.includes('Son güncelleme: 3 Aralık 2026'));
+ assert(html.includes('Son güncelleme: 6 Aralık 2026'));
  const view=renderInformation('privacy',doc);
  for(const [title,paragraphs] of INFORMATION.privacy.sections){
   assert(view.textContent.includes(title));for(const text of paragraphs)assert(view.textContent.includes(text));
@@ -39,9 +39,10 @@ test('Dört ekranın içeriği, yerleşik FAQ ve sabit metin tarihleri düzenlid
  assert.deepEqual(Object.keys(INFORMATION),['help','privacy','terms','about']);
  assert.equal(all(renderInformation('help',doc),'details').length,8);
  for(const name of ['privacy','terms']){
-  assert.equal(INFORMATION[name].updated,'2026-12-03');
-  assert.equal(informationDate(INFORMATION[name].updated),'3 Aralık 2026');
-  assert(renderInformation(name,doc).textContent.includes('Son güncelleme: 3 Aralık 2026'));
+  const date=name==='privacy'?'2026-12-06':'2026-12-03',label=name==='privacy'?'6 Aralık 2026':'3 Aralık 2026';
+  assert.equal(INFORMATION[name].updated,date);
+  assert.equal(informationDate(INFORMATION[name].updated),label);
+  assert(renderInformation(name,doc).textContent.includes('Son güncelleme: '+label));
  }
  const help=renderInformation('help',doc).textContent;
  assert(help.includes('Görev metnine veya başındaki yuvarlak işarete dokunarak görevi tamamlayabilir'));

@@ -1,3 +1,4 @@
+from browser_smoke import raw_tasks
 """Settings V2: approved geometry, native input, safe operation screens."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -10,7 +11,7 @@ import shutil
 import subprocess
 import tarfile
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, QuietHandler, settings_target_size
+from browser_smoke import settle_writes, ROOT, QuietHandler, settings_target_size
 from browser_interactions import load
 
 BASELINE='d79544f9401aa304c52e0dbf550e3453ab854c25'
@@ -40,7 +41,7 @@ def layout(page):
 def menu(page):
     expect(page.locator('.settings-section-title')).to_have_text(['Veriler ve güncelleme','Yardım ve bilgi'])
     expect(page.locator('.settings-section-title .icon')).to_have_count(0)
-    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.2')
+    expect(page.locator('.app-version')).to_have_text('Evudo · 1.14.3')
     expect(page.locator('.app-version .icon')).to_have_count(0)
     assert page.locator('#settings-title').evaluate('(n)=>{const s=getComputedStyle(n);return [s.fontSize,s.fontWeight]}')==['16px','600']
     assert page.locator('.settings-section-title').evaluate_all('(ns)=>ns.every(n=>{const s=getComputedStyle(n);return s.fontSize==="13px"&&s.fontWeight==="500"})')
@@ -70,12 +71,12 @@ def interactions(browser,before,url):
     page.locator('.app-heading').screenshot(path='/tmp/settings-v2-hover.png')
     page.mouse.down();page.wait_for_timeout(150);assert layout(page)['bg']=='rgb(221, 228, 217)'
     page.locator('.app-heading').screenshot(path='/tmp/settings-v2-pressed.png')
-    page.mouse.up();expect(page.locator('.settings-sheet')).to_be_visible()
-    page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+    page.mouse.up();settle_writes(page);expect(page.locator('.settings-sheet')).to_be_visible()
+    page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     page.mouse.move(0,200);page.wait_for_timeout(150);assert layout(page)['bg']=='rgba(0, 0, 0, 0)'
     page.locator('#app').focus();page.keyboard.press('Tab');expect(gear).to_be_focused()
     assert gear.evaluate('(n)=>getComputedStyle(n).outlineStyle')=='solid'
-    page.keyboard.press('Enter');expect(page.locator('.settings-sheet')).to_be_visible();page.keyboard.press('Escape')
+    page.keyboard.press('Enter');settle_writes(page);expect(page.locator('.settings-sheet')).to_be_visible();page.keyboard.press('Escape');settle_writes(page)
     page.wait_for_function('document.body.style.position!=="fixed"')
     page.emulate_media(reduced_motion='reduce');assert layout(page)['duration']=='0s'
     context.close()
@@ -103,7 +104,7 @@ def screens(browser,url):
     metrics=[]
     for width in WIDTHS:
         for height in [568,667,844]:
-            page.set_viewport_size({'width':width,'height':height});page.reload()
+            page.set_viewport_size({'width':width,'height':height});page.reload();expect(page.locator('.page-header')).to_be_visible()
             m=layout(page);metrics.append({'width':width,'height':height,**m})
             if width==390 and height==844:page.screenshot(path='/tmp/settings-v2-header.png')
             page.locator('.settings-button').tap();menu(page)
@@ -113,10 +114,10 @@ def screens(browser,url):
             if width in [320,390,430] and height==844:page.screenshot(path=f'/tmp/settings-v2-menu-{width}.png')
             page.locator('.information-privacy .setting-copy').evaluate('(n)=>n.textContent="Gizlilik ve Veri Güvenliği için uzun Türkçe bilgilendirme ve iletişim seçenekleri"')
             assert page.locator('.settings-sheet').evaluate('(n)=>n.scrollWidth<=n.clientWidth')
-            page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+            page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     page.set_viewport_size({'width':390,'height':844});page.reload()
     key='haftalik-gorevler:v1:'+page.evaluate('location.pathname')
-    stored=lambda:page.evaluate('(k)=>localStorage.getItem(k)',key)
+    stored=lambda:raw_tasks(page,key)
     before=stored();page.locator('.settings-button').tap()
     requests=[];page.on('request',lambda r:requests.append(r.url) if r.url.startswith('http') else None)
     with page.expect_download() as event:page.locator('.export-backup').tap()
@@ -145,7 +146,7 @@ def screens(browser,url):
     page.locator('.restore-mode').select_option('replace');expect(page.locator('.replace-warning')).to_be_visible()
     operation_geometry()
     page.screenshot(path='/tmp/settings-v2-replace.png')
-    page.locator('.restore-apply').tap();expect(page.locator('.replace-confirmation')).to_be_visible();assert stored()==before
+    page.locator('.restore-apply').tap();settle_writes(page);expect(page.locator('.replace-confirmation')).to_be_visible();assert stored()==before
     page.screenshot(path='/tmp/settings-v2-replace-confirm.png')
     page.locator('.sheet-back').tap();expect(page.locator('.import-backup')).to_be_focused()
     expect(page.locator('.restore-preview')).to_be_hidden();expect(page.locator('.restore-mode')).to_have_value('merge')
@@ -157,10 +158,10 @@ def screens(browser,url):
     page.locator('.information-help').tap();page.evaluate('releaseRead()')
     expect(page.locator('.settings-information')).to_be_visible();expect(page.locator('.restore-preview')).to_be_hidden();assert stored()==before
     page.locator('.sheet-back').tap();upload();page.wait_for_function('typeof window.releaseRead==="function"')
-    page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"');page.evaluate('releaseRead()')
+    page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"');page.evaluate('releaseRead()')
     page.locator('.settings-button').tap();expect(page.locator('.settings-content')).to_be_visible();expect(page.locator('.restore-preview')).to_be_hidden()
     page.evaluate('()=>{File.prototype.text=originalFileText}')
-    upload();page.locator('.restore-apply').tap()
+    upload();page.locator('.restore-apply').tap();settle_writes(page)
     assert json.loads(stored())==data['tasks']
     expect(page.locator('.settings-content')).to_be_visible();expect(page.locator('.settings-feedback')).to_contain_text('Geri yükleme tamamlandı')
     assert page.locator('.import-backup').evaluate('(n)=>n.nextElementSibling.matches(".settings-feedback")')
@@ -202,7 +203,7 @@ def screens(browser,url):
     page.locator('.backup-file').set_input_files({'name':'slow.json','mimeType':'application/json','buffer':json.dumps(slow).encode()})
     page.wait_for_function('typeof window.releaseSlow==="function"')
     page.locator('.backup-file').set_input_files({'name':'fast.json','mimeType':'application/json','buffer':json.dumps(fast).encode()})
-    expect(page.locator('.restore-preview')).to_be_visible();page.locator('.restore-apply').tap()
+    expect(page.locator('.restore-preview')).to_be_visible();page.locator('.restore-apply').tap();settle_writes(page)
     page.evaluate('releaseSlow()')
     assert json.loads(stored())==data['tasks']+fast['tasks']
     expect(page.locator('.settings-content')).to_be_visible();expect(page.locator('.restore-preview')).to_be_hidden()

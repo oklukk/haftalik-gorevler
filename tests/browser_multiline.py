@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Real Chromium keyboard/touch checks for task forms; no DOM-only save calls."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -8,7 +9,7 @@ import json
 import shutil
 
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import settle_writes, ROOT, KEY, QuietHandler
 from browser_interactions import load
 
 TEXT = 'Alışveriş yapılacak\nSüt\nEkmek\nYumurta'
@@ -19,14 +20,11 @@ def check_forms(browser, url, mobile):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     # Count only durable task writes. Every successful action must write once.
-    page.evaluate('''(key) => {
-      window.writes=0; window.originalSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};
-    }''', KEY)
-    def stored(): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))', KEY)
+    install_probe(page,'writes')
+    def stored(): return read_tasks(page,KEY)
     def activate(selector):
         target = page.locator(selector)
-        target.tap() if mobile else target.click()
+        target.tap() if mobile else target.click();settle_writes(page)
     def add():
         activate('.today .add')
         return page.locator('.editor textarea')
@@ -64,7 +62,7 @@ def check_forms(browser, url, mobile):
             field.press('Tab');expect(page.locator('.editor .edit-list')).to_be_focused()
             page.keyboard.press('Tab');expect(page.locator('.editor .edit-cancel')).to_be_focused()
             assert page.evaluate('writes')==1
-            page.keyboard.press('Enter')
+            page.keyboard.press('Enter');settle_writes(page)
         elif mode=='escape': field.press('Escape')
         else: activate('.editor .edit-cancel')
         assert stored()[-1]==new and len(stored())==len(before)+1 and page.evaluate('writes')==1
@@ -90,7 +88,7 @@ def check_forms(browser, url, mobile):
     page.locator('.task-edit').screenshot(path='/tmp/haftalik-multiline-edit.png')
     field.press('Tab');expect(page.locator('.task-edit .edit-list')).to_be_focused()
     page.keyboard.press('Tab');expect(page.locator('.task-edit .edit-cancel')).to_be_focused()
-    page.keyboard.press('Enter');assert stored()[len(before)]==new
+    page.keyboard.press('Enter');settle_writes(page);assert stored()[len(before)]==new
     field=edit(new['id']);field.fill(TEXT+'\nPeynir');leave()
     expect(page.locator('.task-edit')).to_have_count(0)
     changed={**new,'text':TEXT+'\nPeynir'}
@@ -100,13 +98,13 @@ def check_forms(browser, url, mobile):
         field=add() if kind=='add' else edit(new['id'])
         field.fill('Kota hatası\nkorunan taslak')
         snapshot=stored()
-        page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError");};}')
+        set_quota(page,True)
         leave();expect(field).to_be_focused()
         expect(field).to_have_value('Kota hatası\nkorunan taslak')
         activate('.edit-save');expect(field).to_have_value('Kota hatası\nkorunan taslak')
         assert stored()==snapshot
         activate('.edit-cancel');assert stored()==snapshot
-        page.evaluate('() => {Storage.prototype.setItem=window.originalSet;}')
+        set_quota(page,False)
     field=edit(new['id']);field.fill('Parmak veya fareyle\niptal')
     activate('.edit-cancel');assert stored()==snapshot
     # IME Enter must not commit; composition-aware leave/save is covered in unit tests.
@@ -121,7 +119,7 @@ def check_forms(browser, url, mobile):
     if not mobile:
         page.locator('.settings-button').scroll_into_view_if_needed()
         box=page.locator('.settings-button').bounding_box()
-        page.mouse.move(box['x']+22,box['y']+22);page.mouse.down();page.wait_for_timeout(150);page.mouse.up()
+        page.mouse.move(box['x']+22,box['y']+22);page.mouse.down();page.wait_for_timeout(150);page.mouse.up();settle_writes(page)
     else: activate('.settings-button')
     expect(field).to_have_value('Ayarlar sırasında\nkorunan taslak')
     assert stored()==snapshot
@@ -159,14 +157,11 @@ def check_forms(browser, url, mobile):
 def check_lists(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    page.evaluate('''(key)=>{
-      window.writes=0;window.originalSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};
-    }''',KEY)
-    def stored(): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
+    install_probe(page,'writes')
+    def stored(): return read_tasks(page,KEY)
     def activate(selector):
         target=page.locator(selector)
-        target.tap() if mobile else target.click()
+        target.tap() if mobile else target.click();settle_writes(page)
     def open_form(kind):
         if kind=='editor': activate('.today .add')
         else:
@@ -210,7 +205,7 @@ def check_lists(browser,url,mobile):
         activate('.edit-cancel');assert stored()==baseline
         # Keyboard activation of List is safe inside the same form.
         field=open_form(kind);field.fill('Süt');field.press('Tab')
-        expect(page.locator('.edit-list')).to_be_focused();page.keyboard.press('Space')
+        expect(page.locator('.edit-list')).to_be_focused();page.keyboard.press('Space');settle_writes(page)
         expect(field).to_be_focused();expect(field).to_have_value('• Süt')
         # Real keyboard deletion of a selected marker ends the session mode.
         field.press('Home');field.press('Shift+ArrowRight');field.press('Shift+ArrowRight');field.press('Delete')
@@ -247,10 +242,10 @@ def check_lists(browser,url,mobile):
     field=open_form('editor');field.fill('Alışveriş\n');activate('.edit-list')
     field.type('Süt');field.press('Enter');field.type('<b>Ekmek</b>')
     text='Alışveriş\n• Süt\n• <b>Ekmek</b>'
-    page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError");};}')
+    set_quota(page,True)
     activate('.edit-save');expect(field).to_have_value(text);assert stored()==baseline
     expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
-    page.evaluate('(key) => {Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};}',KEY)
+    set_quota(page,False)
     activate('.edit-save');assert page.evaluate('writes')==1
     new=stored()[-1];assert new['text']==text and set(new)=={'id','date','text','completed'}
     assert stored()[:-1]==baseline

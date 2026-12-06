@@ -53,14 +53,19 @@ export function setupUpdates({ onStatus, onReady, prepareUpdate, reload = () => 
         status('Güncelleme kontrol edilemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.');
       } finally { checking = false; }
     },
-    later() { deferred = true; onReady(false); },
+    later() { deferred = true; if (!requested) { activationAttempt++; activating = false; } onReady(false); },
     async apply() {
       if (activating) return;
-      const value = await ready;
-      if (!value?.waiting) { status('Hazır bir güncelleme yok. Önce güncellemeleri kontrol edin.'); return; }
-      if (!prepareUpdate()) { status('Taslak kaydedilemedi. Güncellemeden önce taslağı koruyup yeniden deneyin.'); return; }
       activating = true;
       const attempt = ++activationAttempt;
+      const value = await ready;
+      if (attempt !== activationAttempt) return;
+      if (!value?.waiting) { activating = false; status('Hazır bir güncelleme yok. Önce güncellemeleri kontrol edin.'); return; }
+      if (!await prepareUpdate()) {
+        if (attempt === activationAttempt) { activating = false; status('Taslak kaydedilemedi. Güncellemeden önce taslağı koruyup yeniden deneyin.'); }
+        return;
+      }
+      if (attempt !== activationAttempt) return;
       status('Güncelleme etkinleştiriliyor…');
       // Keep editing behind the modal while controller ownership is changing.
       requested = true;

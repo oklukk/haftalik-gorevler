@@ -1,3 +1,6 @@
+export const MAX_TASK_TEXT_LENGTH = 20000;
+export const TASK_TEXT_LIMIT_ERROR = 'Görev metni 20.000 karakteri aşamaz.';
+
 // The URL namespace keeps other apps on the same GitHub Pages origin separate.
 export const storageKey = basePath => `haftalik-gorevler:v1:${basePath}`;
 
@@ -12,10 +15,6 @@ export function readTasks(storage, key) {
   return tasks;
 }
 
-export function saveTasks(storage, key, tasks) {
-  storage.setItem(key, JSON.stringify(tasks));
-}
-
 // Normalize only the legacy final empty marker, in an editor or on an explicit
 // save. Reading existing tasks and importing/exporting backups stay lossless.
 export const withTrailingBulletSpace = text => text.replace(/(^|\n)•$/, '$1• ');
@@ -28,6 +27,7 @@ export function normalizeTaskText(text) {
 }
 
 export function makeTask(date, text, id = crypto.randomUUID()) {
+  if (text.length > MAX_TASK_TEXT_LENGTH) throw new Error(TASK_TEXT_LIMIT_ERROR);
   const normalized = normalizeTaskText(text);
   return normalized ? { id, date, text: normalized, completed: false } : null;
 }

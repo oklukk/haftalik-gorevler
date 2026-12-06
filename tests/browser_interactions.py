@@ -1,3 +1,5 @@
+from browser_smoke import raw_tasks
+from browser_smoke import install_probe
 """Focused regression: unchanged normal UI, input modality and consumed holds."""
 from datetime import datetime
 from functools import partial
@@ -12,9 +14,9 @@ import shutil
 import subprocess
 import tarfile
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, QuietHandler
+from browser_smoke import settle_writes, ROOT, QuietHandler
 
-BASELINE = 'f2182b06d1b11a9aea13826604a20abbcb8532e6'
+BASELINE = 'c1d0c3d79120b54f5dcd8abc1e40ed5b1ebe729d'
 SEED = [dict(id=id,date='2026-11-12',text=f'Görev {id}',completed=id in ['B','D']) for id in ['A','B','C','D','E']]
 SEED += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False)]
 
@@ -64,9 +66,8 @@ def compare_normal(browser,before,after):
             for index,day in enumerate(page.locator('.day').all()):
                 day.evaluate('(n)=>scrollTo({top:n.getBoundingClientRect().top+scrollY,behavior:"instant"})')
                 page.wait_for_timeout(50)
-                # Only the approved circle size/alignment differs; its geometry
-                # is asserted separately in browser_checkbox.py. Keep all other pixels strict.
-                day.locator('.task-mark').evaluate_all('(ns)=>ns.forEach(n=>n.style.visibility="hidden")')
+                # Maintenance update: all task/day pixels, including marks,
+                # must remain identical to the current published baseline.
                 sections.append(day.screenshot(path=f'/tmp/header-day-{name}-{width}-{index}.png'))
             pictures.append(sections)
             page.locator('#capture-spacer').evaluate('(n)=>n.remove()')
@@ -90,15 +91,15 @@ def compare_normal(browser,before,after):
         assert pictures[0]==pictures[1],f'Gün/görev görünümü değişti: {width}'
         assert day_layouts[0]==day_layouts[1],f'Günlerin ölçü/boşluk/hizalaması değişti: {width}'
         assert panels[0]==panels[1],f'Görev işlem penceresinin görünümü değişti: {width}'
-    print('PASS: all unchanged day/task pixels (approved circle excluded) and task-menu pixels equal; approved Settings V2 structure checked at 320/375/390/412 px ; intentional Settings/header changes measured independently')
+    print('PASS: all day/task pixels including marks and task-menu pixels equal; approved Settings V2 structure checked at 320/375/390/412 px ; intentional Settings/header changes measured independently')
 
 
 def interactions(browser,url):
     context,page=load(browser,url)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     key='haftalik-gorevler:v1:'+page.evaluate('location.pathname')
-    page.evaluate('(key)=>{window.writes=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)writes++;return set.call(this,k,v);}}',key)
-    def stored():return page.evaluate('(k)=>localStorage.getItem(k)',key)
+    install_probe(page,'writes')
+    def stored():return raw_tasks(page,key)
     def writes():return page.evaluate('writes')
     def control(id):return page.locator(f'.today .daily-tasks [data-task-id="{id}"]')
     def row(id):return control(id).locator('..')
@@ -117,8 +118,8 @@ def interactions(browser,url):
                 expect(row(id)).to_have_class('task-row is-dragging')
                 control(id).locator('.task-toggle').dispatch_event('click',{'detail':0})
                 assert stored()==before and writes()==count
-                if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
-                else:page.mouse.up()
+                if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
+                else:page.mouse.up();settle_writes(page)
                 # Legacy MouseEvents and mismatched IDs/detail=0 all belong to the
                 # consumed gesture, and repeated compatibility events stay blocked.
                 control(id).locator('.task-toggle').evaluate('(n)=>{n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:0}));n.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:999,detail:1}));n.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));}')
@@ -126,35 +127,35 @@ def interactions(browser,url):
                 expect(page.locator('.is-dragging,.drag-peer')).to_have_count(0)
                 assert row(id).evaluate('(n)=>n.style.transform')==''
                 expected=not next(t['completed'] for t in json.loads(before) if t['id']==id)
-                if mode=='touch':control(id).locator('.task-toggle').tap()
-                else:control(id).locator('.task-toggle').click()
+                if mode=='touch':control(id).locator('.task-toggle').tap();settle_writes(page)
+                else:control(id).locator('.task-toggle').click();settle_writes(page)
                 assert next(t['completed'] for t in json.loads(stored()) if t['id']==id)==expected
-                if mode=='touch':control(id).locator('.task-toggle').tap()
-                else:control(id).locator('.task-toggle').click()
+                if mode=='touch':control(id).locator('.task-toggle').tap();settle_writes(page)
+                else:control(id).locator('.task-toggle').click();settle_writes(page)
                 assert json.loads(stored())==json.loads(before)
     # Cancellation before the hold threshold must also reject trailing clicks.
     align();source=point(control('A'));before=stored();count=writes()
     client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[source]});page.wait_for_timeout(40)
-    client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+    client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});settle_writes(page)
     control('A').dispatch_event('click',{'detail':0})
     assert stored()==before and writes()==count
     # Simulate a main-thread-delayed hold timer: elapsed input timestamps still
     # classify the release as a long hold, without relying on the timer flag.
     page.evaluate('() => {window.nativeTimeout=window.setTimeout;window.setTimeout=(fn,ms,...args)=>nativeTimeout(fn,ms===400?1000:ms,...args);}')
     align();source=point(control('A'));before=stored();count=writes()
-    page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(500);page.mouse.up()
+    page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(500);page.mouse.up();settle_writes(page)
     assert stored()==before and writes()==count
     page.evaluate('() => {window.setTimeout=window.nativeTimeout;}')
     # Explicit keyboard activation remains valid even after a consumed hold.
     align();source=point(control('A'))
-    page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(450);page.mouse.up()
-    control('A').locator('.task-toggle').press('Enter');expect(control('A')).to_have_attribute('data-completed','true')
-    control('A').locator('.task-toggle').press('Space');expect(control('A')).to_have_attribute('data-completed','false')
+    page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(450);page.mouse.up();settle_writes(page)
+    control('A').locator('.task-toggle').press('Enter');settle_writes(page);expect(control('A')).to_have_attribute('data-completed','true')
+    control('A').locator('.task-toggle').press('Space');settle_writes(page);expect(control('A')).to_have_attribute('data-completed','false')
     # Pointer focus never carries the previous keyboard outline to replacements.
     for target in [control('A').locator('.task-toggle'),page.locator('.today .day-title')]:
-        target.tap();assert target.evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
+        target.tap();settle_writes(page);assert target.evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
     page.locator('.today .day-title').tap()
-    control('A').locator('.task-toggle').tap()  # Restore the completion changed by the pointer-focus check.
+    control('A').locator('.task-toggle').tap();settle_writes(page)  # Restore the completion changed by the pointer-focus check.
     expect(control('A')).to_have_attribute('data-completed','false')
     control('A').locator('..').locator('.task-more').tap()
     assert page.locator('.task-sheet-close').evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
@@ -167,7 +168,7 @@ def interactions(browser,url):
     page.locator('.today .add').tap()
     value=page.locator('.editor textarea').evaluate('(n)=>({outline:getComputedStyle(n).outlineStyle,shadow:getComputedStyle(n).boxShadow,font:getComputedStyle(n).fontSize})')
     assert value=={'outline':'none','shadow':'none','font':'16px'},value
-    page.locator('.editor textarea').fill('Yeni taslak');page.locator('.editor .edit-save').click()
+    page.locator('.editor textarea').fill('Yeni taslak');page.locator('.editor .edit-save').click();settle_writes(page)
     assert page.locator('.today .add').evaluate('(n)=>getComputedStyle(n).outlineStyle')=='none'
     # Moving preview: source follows the pointer; peers fill space, not a line.
     align();source=point(control('E'));target=point(control('A'));target['y']-=12
@@ -184,12 +185,12 @@ def interactions(browser,url):
     assert row('E').evaluate('(n)=>getComputedStyle(n,"::before").content')=='none'
     assert row('E').evaluate('(n)=>getComputedStyle(n).boxShadow')!='none'
     page.screenshot(path='/tmp/haftalik-interaction-drag.png')
-    before=stored();client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+    before=stored();client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});settle_writes(page)
     assert stored()==before and row('E').evaluate('(n)=>n.style.transform')==''
     page.emulate_media(reduced_motion='reduce')
     align();source=point(control('E'));client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[source]});page.wait_for_timeout(450)
     assert page.locator('.drag-peer').first.evaluate('(n)=>getComputedStyle(n).transitionDuration')=='0s'
-    client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+    client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]});settle_writes(page)
     assert not errors,errors
     context.close()
     print('PASS: 450/600 ms no-move holds on pending/completed tasks, native touch+mouse, compatibility clicks, next tap, keyboard, focus, moving preview and reduced motion')

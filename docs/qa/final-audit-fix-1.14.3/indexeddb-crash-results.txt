@@ -1,0 +1,18 @@
+PASS real IDB atomic abort: lists => no partial list/migration/receipt; retry commits all
+PASS real IDB atomic abort: meta => no partial list/migration/receipt; retry commits all
+PASS real IDB atomic abort: receipts => no partial list/migration/receipt; retry commits all
+PASS real tabs: simultaneous atomic migration, no duplicates, no reimport after delete, unchanged legacy copy
+PASS real frozen v24 JS (SW-unavailable condition injected) -> v25 migration; resumed old JS writes legacy only; warning, no reimport/resurrection, authoritative backup
+PASS actual SIGKILL + persistent-profile restart: migration transaction => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: complete transaction => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: add prepared => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: complete prepared => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: delete written => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: replace written => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: complete finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: reorder finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: edit finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: reactivate finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: move finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: merge finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup
+PASS actual SIGKILL + persistent-profile restart: autosave finalized => exact authoritative result, atomic migration/receipt, unchanged legacy, next UI write, offline and backup

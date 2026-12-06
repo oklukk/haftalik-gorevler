@@ -12,7 +12,7 @@ import shutil
 import sys
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, QuietHandler, settings_target_size
+from browser_smoke import settle_writes, ROOT, QuietHandler, settings_target_size
 from browser_interactions import load
 sys.path.insert(0, str(ROOT / 'scripts'))
 from generate_icons import render, MASKABLE_SCALE
@@ -108,21 +108,21 @@ def check_compact(browser,url):
             assert page.locator('.information-privacy').bounding_box()['height']>=44
             assert page.locator('.settings-sheet').evaluate('(n)=>n.scrollWidth<=n.clientWidth')
             measurements.append({'width':width,'height':height,'main':m,'sections':sections,'actions':actions})
-            page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+            page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     # No-arrow confirmation action with one icon must stay 17px, not become 16px.
     page.locator('.settings-button').tap()
     page.locator('.activate-update').evaluate('(n)=>n.hidden=false');page.locator('.activate-update').tap()
     only=page.locator('.update-backup > .icon')
     assert only.evaluate('(n)=>n.getBoundingClientRect().width')==18
     assert page.locator('.update-backup > .icon-chevron-right').count()==0
-    page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+    page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     page.set_viewport_size({'width':390,'height':844})
     page.locator('.today .task').first.locator('..').locator('.task-more').tap()
     for icon in page.locator('.task-menu-action > .icon').all():assert icon.bounding_box()['width']==icon.bounding_box()['height']==19
     for action in page.locator('.task-menu-action').all():
         assert action.evaluate('(n)=>getComputedStyle(n).minHeight')=='48px'
         assert action.evaluate('(n)=>getComputedStyle(n).padding')=='10px 9px'
-    page.keyboard.press('Escape');page.wait_for_function('document.body.style.position!=="fixed"')
+    page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     page.locator('.today').evaluate('(n)=>scrollTo(0,n.getBoundingClientRect().top+scrollY+80)')
     page.screenshot(path='/tmp/brand-sticky.png')
     assert page.locator('.app-heading').bounding_box()['y']==0

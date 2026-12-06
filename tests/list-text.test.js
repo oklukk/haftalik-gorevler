@@ -1,6 +1,8 @@
+import { createTaskStore, addTask } from '../task-store.js';
+import { memoryDatabase } from './database-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTask, readTasks, saveTasks, storageKey } from '../storage.js';
+import { makeTask, readTasks, storageKey } from '../storage.js';
 import { createBackup, parseBackup } from '../backup.js';
 import { draftRecovery } from '../drafts.js';
 
@@ -18,15 +20,17 @@ test('Yalnız boş maddeler görev oluşturmaz; gerçek içerik ve düz karakter
  for(const text of ['• Süt','Başlık\n• ','<b>metin</b>\n• ']) assert.equal(makeTask('2026-11-12',text,'one').text,text);
 });
 
-test('Yerel kayıt ve JSON yedeği anlamlı son boşluğu aynen taşır; eski kayıtlar okunurken yeniden yazılmaz',()=>{
+test('Yerel kayıt ve JSON yedeği anlamlı son boşluğu aynen taşır; eski kayıtlar okunurken yeniden yazılmaz',async()=>{
  const values=new Map(), key=storageKey('/haftalik/');let writes=0;
  const store={getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes++;values.set(k,v);}};
  const legacy={id:'legacy',date:'2026-11-12',text:'Alışveriş\n• Süt\n•',completed:true};
- saveTasks(store,key,[legacy]);const raw=values.get(key);
- assert.deepEqual(readTasks(store,key),[legacy]);assert.equal(values.get(key),raw);assert.equal(writes,1);
+ values.set(key,JSON.stringify([legacy]));const raw=values.get(key);
+ const authority=createTaskStore({storage:()=>store,key,database:memoryDatabase()});await authority.read();
+ assert.deepEqual(readTasks(store,key),[legacy]);assert.equal(values.get(key),raw);assert.equal(writes,0);
  const task=makeTask('2026-11-12','Alışveriş\n• Süt\n• ','new');
- saveTasks(store,key,[legacy,task]);
- const backup=createBackup(readTasks(store,key));assert.equal(JSON.parse(backup).version,1);
+ await authority.change(addTask(task));
+ assert.equal(values.get(key),raw);assert.equal(writes,0);
+ const backup=createBackup((await authority.read()).tasks);assert.equal(JSON.parse(backup).version,1);
  assert.deepEqual(parseBackup(backup),[legacy,task]);assert.equal(parseBackup(backup)[1].text.at(-1),' ');
 });
 

@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Real Chromium touch/pointer ordering, persistence and compact input checks."""
 from datetime import datetime
 from functools import partial
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 import json
 import shutil
 from playwright.sync_api import sync_playwright, expect
-from browser_smoke import ROOT, KEY, QuietHandler
+from browser_smoke import settle_writes, ROOT, KEY, QuietHandler
 
 
 def check_order(browser, url):
@@ -22,12 +23,12 @@ def check_order(browser, url):
     seed += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False),dict(id='friday',date='2026-11-13',text='Başka gün',completed=False)]
     page.add_init_script(f'if(!localStorage.getItem({json.dumps(KEY)}))localStorage.setItem({json.dumps(KEY)},{json.dumps(json.dumps(seed))});')
     page.goto(url);page.evaluate('navigator.serviceWorker.ready');page.wait_for_function('navigator.serviceWorker.controller !== null')
-    def stored(): return page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
+    def stored(): return read_tasks(page,KEY)
     def ids(): return [t['id'] for t in stored()]
     def visible(): return page.locator('.today .daily-tasks .task').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("data-task-id"))')
     def task(id): return page.locator(f'.daily-tasks [data-task-id="{id}"]')
     def writes(): return page.evaluate('orderWrites')
-    page.evaluate('(key)=>{window.orderWrites=0;window.savedSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)orderWrites++;return savedSetItem.call(this,k,v)}}',KEY)
+    install_probe(page,'orderWrites')
     client=context.new_cdp_session(page)
     def point(control, fraction=.5):
         box=control.bounding_box();assert box
@@ -58,8 +59,8 @@ def check_order(browser, url):
     start(task('D'));move(task('B'));end()
     assert ids()==['E','D','A','B','C','past','friday'] and writes()==2
     # A short real tap toggles without rewriting the manual order; undo restores it.
-    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
-    task('C').locator('.task-toggle').tap();assert visible()==['E','A','C','D','B']
+    task('C').locator('.task-toggle').tap();settle_writes(page);assert visible()==['E','A','C','D','B']
+    task('C').locator('.task-toggle').tap();settle_writes(page);assert visible()==['E','A','C','D','B']
     assert ids()==['E','D','A','B','C','past','friday']
     before=stored();count=writes()
     # Invalid cross-group and cross-date drops do not write, toggle, or duplicate.
@@ -67,7 +68,7 @@ def check_order(browser, url):
     start(task('E'));move(task('friday'));end();assert stored()==before and writes()==count
     # Native touch cancellation rolls back the preview.
     start(task('C'));move(task('E'));end(cancel=True);assert stored()==before and writes()==count
-    start(task('C'));page.keyboard.press('Escape');end();assert stored()==before and writes()==count
+    start(task('C'));page.keyboard.press('Escape');settle_writes(page);end();assert stored()==before and writes()==count
     start(task('A'));end();assert stored()==before and writes()==count
     start(task('C'));move(task('E'));page.evaluate('dispatchEvent(new Event("blur"))');end();assert stored()==before and writes()==count
     expect(page.locator('.today .day-count')).to_have_text('2/5 tamamlandı')
@@ -94,10 +95,10 @@ def check_order(browser, url):
     expect(page.locator('.task-sheet')).to_be_visible();page.locator('.task-sheet-close').tap()
     assert stored()==before
     # Failed storage retains the original order, and an error is visible.
-    page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError")}}')
+    set_quota(page,True)
     start(task('C'));move(task('E'));end();assert stored()==before
     expect(page.locator('#notice')).to_contain_text('Önceki görev sırası korundu')
-    page.evaluate('(key)=>{Storage.prototype.setItem=function(k,v){if(k===key)orderWrites++;return savedSetItem.call(this,k,v)}}',KEY)
+    set_quota(page,False)
     # Compact add/edit controls are measured at four widths with 16 px text.
     for width in [320,375,390,412]:
         page.set_viewport_size({'width':width,'height':844})
@@ -129,14 +130,14 @@ def check_order(browser, url):
         if width==390:page.locator('.task-edit').screenshot(path='/tmp/haftalik-order-edit-input.png')
         page.locator('.edit-cancel').tap()
     # Keyboard alternative stays invisible in the normal UI and persists as well.
-    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp')
+    task('C').locator('.task-toggle').focus();page.keyboard.press('Alt+ArrowUp');settle_writes(page)
     assert visible()==['E','C','A','D','B']
     # Actual mouse Pointer Events support the same hold/drop interaction.
     page.locator('.today').evaluate('(n)=>n.scrollIntoView({block:"start",behavior:"instant"})');page.wait_for_timeout(80)
     source=point(task('A'));target=point(task('E'),.2)
     page.mouse.move(source['x'],source['y']);page.mouse.down();page.wait_for_timeout(450)
     expect(page.locator('.is-dragging')).to_have_count(1)
-    page.mouse.move(target['x'],target['y'],steps=5);page.mouse.up()
+    page.mouse.move(target['x'],target['y'],steps=5);page.mouse.up();settle_writes(page)
     assert visible()==['A','E','C','D','B']
     final=stored()
     context.set_offline(True);page.reload()
@@ -147,7 +148,7 @@ def check_order(browser, url):
     backup=json.loads(Path(event.value.path()).read_text());assert backup['tasks']==final
     page.locator('.backup-file').set_input_files({'name':'order.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
     expect(page.locator('.restore-preview')).to_be_visible()
-    page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').tap();page.locator('.danger-confirm').tap()
+    page.locator('.restore-mode').select_option('replace');page.locator('.restore-apply').tap();settle_writes(page);page.locator('.danger-confirm').tap();settle_writes(page)
     assert stored()==final
     page.locator('.sheet-close').tap();page.reload();assert visible()==['A','E','C','D','B']
     assert not errors,errors

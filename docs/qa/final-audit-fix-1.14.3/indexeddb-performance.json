@@ -1,0 +1,42 @@
+{
+  "baseline": {
+    "first_local_load_ms": 183.3,
+    "warm_startup": {
+      "median_ms": 55,
+      "max_ms": 70.6,
+      "samples": 5
+    },
+    "native_completion_event_to_dom": {
+      "median_ms": 15.75,
+      "max_ms": 17.8,
+      "samples": 10
+    },
+    "storage_only": {
+      "median_ms": 0.0,
+      "max_ms": 0.2,
+      "samples": 20
+    },
+    "tasks": 100,
+    "width": 390
+  },
+  "candidate": {
+    "first_local_load_ms": 128.2,
+    "warm_startup": {
+      "median_ms": 54.6,
+      "max_ms": 60.5,
+      "samples": 5
+    },
+    "native_completion_event_to_dom": {
+      "median_ms": 32.65,
+      "max_ms": 39.2,
+      "samples": 10
+    },
+    "storage_only": {
+      "median_ms": 1.15,
+      "max_ms": 2.5,
+      "samples": 20
+    },
+    "tasks": 100,
+    "width": 390
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "unit": {
+    "total": 185,
+    "passed": 185,
+    "failed": 0,
+    "skipped": 0
+  },
+  "existing_browser_scripts": [
+    {
+      "script": "tests/browser_data_integrity.py",
+      "exit": 0,
+      "seconds": 66.22
+    },
+    {
+      "script": "tests/browser_checkbox.py",
+      "exit": 0,
+      "seconds": 12.78
+    },
+    {
+      "script": "tests/browser_post14.py",
+      "exit": 0,
+      "seconds": 16.96
+    },
+    {
+      "script": "tests/browser_interactions.py",
+      "exit": 0,
+      "seconds": 24.68
+    },
+    {
+      "script": "tests/browser_session_features.py",
+      "exit": 0,
+      "seconds": 36.71
+    },
+    {
+      "script": "tests/browser_header.py",
+      "exit": 0,
+      "seconds": 16.88
+    },
+    {
+      "script": "tests/browser_order.py",
+      "exit": 0,
+      "seconds": 15.55
+    },
+    {
+      "script": "tests/browser_multiline.py",
+      "exit": 0,
+      "seconds": 21.87
+    },
+    {
+      "script": "tests/browser_empty_bullets.py",
+      "exit": 0,
+      "seconds": 17.7
+    },
+    {
+      "script": "tests/browser_information.py",
+      "exit": 0,
+      "seconds": 7.23
+    },
+    {
+      "script": "tests/browser_settings_v2.py",
+      "exit": 0,
+      "seconds": 14.27
+    },
+    {
+      "script": "tests/browser_brand.py",
+      "exit": 0,
+      "seconds": 7.26
+    },
+    {
+      "script": "tests/browser_evudo_transition.py",
+      "exit": 0,
+      "seconds": 37.97
+    },
+    {
+      "script": "tests/browser_smoke.py",
+      "exit": 0,
+      "seconds": 103.18
+    }
+  ],
+  "new_browser_operation_recovery": {
+    "exit": 1,
+    "blocker": "finalized journal deleted; SIGKILL and restart returned stale durable localStorage",
+    "real_pending_crash_cases_passed": [
+      "add/prepared",
+      "complete/prepared",
+      "delete/written",
+      "replace/written"
+    ],
+    "confirmed_post_finalization_failures": [
+      "complete/finalized",
+      "reorder/finalized"
+    ]
+  },
+  "webkit": "not available",
+  "physical_iphone": "not tested"
+}
