@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Real Chromium keyboard/touch checks for task forms; no DOM-only save calls."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -19,11 +20,8 @@ def check_forms(browser, url, mobile):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     # Count only durable task writes. Every successful action must write once.
-    page.evaluate('''(key) => {
-      window.writes=0; window.originalSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};
-    }''', KEY)
-    def stored(): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))', KEY)
+    install_probe(page,'writes')
+    def stored(): return read_tasks(page,KEY)
     def activate(selector):
         target = page.locator(selector)
         target.tap() if mobile else target.click();settle_writes(page)
@@ -100,13 +98,13 @@ def check_forms(browser, url, mobile):
         field=add() if kind=='add' else edit(new['id'])
         field.fill('Kota hatası\nkorunan taslak')
         snapshot=stored()
-        page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError");};}')
+        set_quota(page,True)
         leave();expect(field).to_be_focused()
         expect(field).to_have_value('Kota hatası\nkorunan taslak')
         activate('.edit-save');expect(field).to_have_value('Kota hatası\nkorunan taslak')
         assert stored()==snapshot
         activate('.edit-cancel');assert stored()==snapshot
-        page.evaluate('() => {Storage.prototype.setItem=window.originalSet;}')
+        set_quota(page,False)
     field=edit(new['id']);field.fill('Parmak veya fareyle\niptal')
     activate('.edit-cancel');assert stored()==snapshot
     # IME Enter must not commit; composition-aware leave/save is covered in unit tests.
@@ -159,11 +157,8 @@ def check_forms(browser, url, mobile):
 def check_lists(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    page.evaluate('''(key)=>{
-      window.writes=0;window.originalSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};
-    }''',KEY)
-    def stored(): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
+    install_probe(page,'writes')
+    def stored(): return read_tasks(page,KEY)
     def activate(selector):
         target=page.locator(selector)
         target.tap() if mobile else target.click();settle_writes(page)
@@ -247,10 +242,10 @@ def check_lists(browser,url,mobile):
     field=open_form('editor');field.fill('Alışveriş\n');activate('.edit-list')
     field.type('Süt');field.press('Enter');field.type('<b>Ekmek</b>')
     text='Alışveriş\n• Süt\n• <b>Ekmek</b>'
-    page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError");};}')
+    set_quota(page,True)
     activate('.edit-save');expect(field).to_have_value(text);assert stored()==baseline
     expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true')
-    page.evaluate('(key) => {Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};}',KEY)
+    set_quota(page,False)
     activate('.edit-save');assert page.evaluate('writes')==1
     new=stored()[-1];assert new['text']==text and set(new)=={'id','date','text','completed'}
     assert stored()[:-1]==baseline

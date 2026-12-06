@@ -1,3 +1,147 @@
+# Evudo 1.14.3 / PWA v25 — Yetkili IndexedDB geçişi
+
+**Güncel teknik sonuç: Doğrulanan otomatik kabul ölçütleri açısından kabul edilebilir; PR incelemeye hazırdır.** Önceki localStorage/IDB çift-depo prototipindeki kabul engeli yeni mimaride yeniden üretilemedi. Fiziksel iPhone/Safari ve WebKit sınırları aşağıdadır; tüm platformlar için mutlak veri güvenliği iddiası yoktur.
+
+Tarih: **6 Aralık 2026**. Depo `oklukk/haftalik-gorevler`; dal `fix/final-audit-data-integrity`; mevcut PR **#27**. Başlangıç PR commit'i `3fb94c8e68ad64079a5423741cc7e651a52c9700`, main `c1d0c3d79120b54f5dcd8abc1e40ed5b1ebe729d`. Sürüm **1.14.3 / v25** değişmedi. Bu bölüm son incelemedir; eski denemeler altta tarihsel olarak korunur.
+
+## Yetkilendirme ve kök neden
+
+Kullanıcı IndexedDB'yi tek yetkili görev deposu yapacak mimari değişikliği açıkça onayladı. Önceki engel, localStorage.setItem dönüşünün disk kalıcılığı anlamına gelmemesi ve IDB journal temizliğiyle ortak transaction kurulamamasıydı. Yeni mimari görev verisini iki depoya kesinleştirmeye çalışmaz; bütün kalıcı görev sonucu tek IDB transaction'ındadır.
+
+## Depolama ve aktarım protokolü
+
+Veritabanı `evudo-tasks-v1`, schema **1**. Tablolar `lists`, `meta`, `receipts`. Yol/uygulama ad alanı mevcut `haftalik-gorevler:v1:${basePath}` değeridir. `lists` aynı `{ id, date, text, completed }` dizisini aynı manuel sırayla tutar. `meta` aktarım marker'ı, kaynak özeti/kind ve revision içerir; `receipts` yalnız gerekli form belirteçleri için içeriksiz boolean makbuz tutar.
+
+1. Meta yokken eski localStorage kaydı okunur/doğrulanır. Kaynak okuma hatası eksik veri sayılmaz; eksik anahtar ve geçerli `[]` ayrı `legacyKind` değerleridir. Bozuk JSON/model, geçersiz tarih/kimlik ve yinelenen kimlik aktarılmaz; veri boş diziyle ezilmez.
+2. Liste ve tamamlanmış aktarım marker'ı **aynı readwrite transaction'ında** yazılır. İlk mutasyon doğrudan geldiyse aktarım ve bu mutasyon da aynı transaction'dadır. Başarılı tek bir ara görev/marker durumu yoktur. İki sekme eşzamanlı aktarırsa IDB seri yürütür; ikinci transaction marker'ı görür.
+3. Metinler, anlamlı boşluklar, son boş madde, kimlikler, tarihler, completed ve dizi sırası değiştirilmez. Eski uzun metinler kesilmez; sınırlama yalnız yeni/değişen metne uygulanır.
+4. Marker tamamlandıktan sonra eski kayıt **bir daha otomatik içe aktarılmaz**. Kaynak değişmiş, silinmiş, boş veya bozuk olsa da yeni liste onunla değiştirilmez. Yeni kod localStorage görev anahtarını ne günceller ne siler; ilk geçişin güvenlik kopyasıdır.
+5. Bütün görev işlemleri güncel IDB listesi üzerinde senkron transaction callback'inde hesaplanır. Liste, revision/marker ve varsa makbuz **aynı transaction** içinde yazılır. `put` isteğinin başarısı değil, **`transaction.oncomplete`** başarıdır. Hata/iptal/kota bütün transaction'ı abort eder.
+6. `durability:'strict'` istenir. Gerçek Chromium transaction'ının `durability` özelliği kesinti testlerinde **strict** olarak doğrulandı. Option'ı kabul etmeyen motorlar için varsayılan atomik IDB transaction'ı kullanılır; bu motorlarda aynı fiziksel kalıcılık seviyesi test edilmiş sayılmaz.
+7. Web Locks varsa mutasyonları önden sıraya koyar; zorunlu güvenlik temeli değildir. Web Locks bulunmadığında 100 eşzamanlı birim işlemi ve gerçek tarayıcı kayıtları IDB seri transaction'larıyla güvenlidir. Okuma/yedekleme salt görev davranışıdır, uzun Web Lock kuyruğuna alınmaz; backend gerektiğinde ilk aktarımı yapabilmek için aynı atomik API'yi kullanır, mevcut kaydı değiştirmeyen okumada put yapılmaz.
+
+Önceki `write-guard.js`, hash-head onarımı, prepare/finalize/cancel WAL protokolü ve `guard-fixture.js` kaldırıldı. `storage.js` içindeki kullanılmayan localStorage görev yazıcısı kaldırıldı. Tek yetkili veri + atomik marker/makbuz nedeniyle iki depo arasını onaracak tam görev snapshot günlüğü yoktur. Yayımlanmamış prototip DB'leri otomatik silinmez/kullanılmaz; üretim v24 geçişinin kaynağı mevcut localStorage'dır.
+
+## Çakışma, idempotence ve kullanıcı taslakları
+
+- Farklı görevler ve aynı kaydın bağımsız alanları korunur. Farklı metin/tarih çakışması, değişmiş kaydın silinmesi, değişmiş grubun sıralanması veya restore snapshot'ı reddedilir. Bozuk IDB/migration marker boş başarı sayılmaz.
+- Tamamlama niyeti sabit boolean'dır; tekrarlamak ikinci kez toggle etmez. Silinen kayıt eski düzenleme/tarih/tamamlama veya eski teslim günlüğüyle otomatik geri gelmez.
+- Form kimliği ve makbuz, commit olup yanıt/temizlik kaybolduğunda ikinci görev oluşmasını engeller. Makbuzun bulunduğu eski teslimin farklı sonuç üretmesi reddedilir. Makbuz gerekli en küçük kalıcı bilgidir; tam kurtarma payload'ı birikmez.
+- Görsel oturum sırası bellekte kalır; manuel sıra yine dizide saklanır. Form/textarea/klavye/Liste/drag ve devreden görevler aynı davranıştadır.
+- Mevcut sessionStorage taslağı ve kapanıştaki yerel teslim günlüğü görev deposuna dönüşmez. Validation/iptal/kota/çakışmada taslak sessizce atılmaz. Commit öncesi iptal abort eder; commit sonrasında sonuç geri alınmış gibi gösterilmez. Geçici ilk IDB hatası sonrası yeniden görünürlükte okuma ve girişler geri açılır.
+- Yedekleme yetkili IDB listesini await eder; JSON biçimi/isimleri aynıdır. Restore güncel kaydı atomik callback'te tekrar denetler, varsayılan merge ve çift onaylı replace korunur. Pending restore butonları yalnız işlem sürerken devre dışıdır; kapatma/geri/iptal geçersiz önizlemeyi uygulamaz.
+
+## Eski sürümlerle geçiş politikası ve sınır
+
+Normal PWA güncellemesinin onay, erteleme, yedek hatırlatması ve çoklu pencere kontrolü değiştirilmedi. Gerçek **1.14.2/v24 → 1.14.3/v25** ve tarihsel geçiş betikleri bu akışı doğruladı.
+
+Bir eski JS penceresi kontrol dışında kalıp localStorage'a yazarsa, yeni uygulama kaynak özetini/storage olayını/öne dönüşü kullanarak **mevcut hata alanında görünür uyarı** gösterir. İki kaynak otomatik birleştirilmez; güncel görevler IDB'den okunur ve güvenli şekilde yazılmaya/yedeklenmeye devam edebilir. Eski değişiklik IDB'deki silinmiş görevi geri getirmez veya yeni kaydı kaybettirmez. Kullanıcı eski ve yeni kayıtları ayrı değerlendirmelidir.
+
+**Sınır:** Yeni sürüm, çalıştırmadığı eski kodun eski localStorage kopyasını değiştirmesini engelleyemez. Bu nedenle eski kopyanın başka kod tarafından hiç değiştirilemeyeceği iddia edilmez. Yeni kod kendisi o anahtara yazmaz. Hiçbir tehlikeli otomatik merge, head sıfırlama veya site verisi temizleme çözümü yoktur.
+
+Testte arşivlenmiş v24 modülleri gerçek tarayıcıda yüklenip donduruldu; yalnız eski pencerede serviceWorker API'sinin kullanılamadığı koşul enjekte edildi. Yeni pencere normal v25 SW ile aktarım/ekleme/silme yaptı. Eski pencere çözülüp **gerçek native click ile v24 görev yazıcısı** çalıştırıldı. Uyarı, iki ayrı kaydın korunması, silinenin geri gelmemesi ve yetkili yedek doğrulandı. Bu kontrollü orphan koşulu sıradan onaylı PWA geçişiyle aynı test gibi sunulmaz; normal iki istemcili güncelleme güvenliği ayrı mevcut testtedir.
+
+## Otomatik test sonuçları
+
+Başlangıç: **185/185** birim testi geçti (bu çalışma başında yeniden çalıştırıldı). Son paket: **190/190**, fail/skip **0**. Eski iç mekanizma beklentileri aşağıdaki eşdeğer/güçlü kontrollerle değiştirildi; işlevsel iddialar kaldırılmadı.
+
+| Önceki iç mekanizma | Yeni karşılık |
+|---|---|
+| localStorage yazma sayacı/kota | Gerçek `lists.put` ve yalnız commit olmuş transaction sayacı/kotası |
+| Hash-head / WAL hazırlama aralıkları | Aynı veya daha güçlü atomik liste/meta/makbuz abort ve commit-sonrası yanıt kaybı |
+| 10 işlem × 8 WAL kesintisi | 80 atomik transaction kesintisi; commit öncesi tam eski, commit sonrası tam yeni sonuç |
+| Web Locks destek yoksa read-only | IDB'nin Locks olmadan da 100 eşzamanlı işlemi seri yapması; unsupported IDB'de güvensiz fallback olmaması |
+| Eski LS'den yeniden açma/fixture | Yetkili IDB okuma + eski kopyanın ayrıca değişmediği iddiası |
+| Eski policy tarihi | Yalnız depolama paragrafı ve gerçek değişim tarihi (6 Aralık); terms tarihi 3 Aralık kaldı |
+
+Mevcut **14/14 Chromium regresyon betiği** son değişmeyen kaynak koşusunda başarılıdır:
+
+| Betik | Sonuç |
+|---|---|
+| `tests/browser_data_integrity.py` | Başarılı |
+| `tests/browser_checkbox.py` | Başarılı |
+| `tests/browser_post14.py` | Başarılı |
+| `tests/browser_interactions.py` | Başarılı |
+| `tests/browser_session_features.py` | Başarılı |
+| `tests/browser_header.py` | Başarılı |
+| `tests/browser_order.py` | Başarılı |
+| `tests/browser_multiline.py` | Başarılı |
+| `tests/browser_empty_bullets.py` | Başarılı |
+| `tests/browser_information.py` | Başarılı |
+| `tests/browser_settings_v2.py` | Başarılı |
+| `tests/browser_brand.py` | Başarılı |
+| `tests/browser_evudo_transition.py` | Başarılı |
+| `tests/browser_smoke.py` | Başarılı |
+
+Ek `browser_operation_recovery.py`: **başarılı**. Gerçek IDB abort + eşzamanlı aktarım + kontrollü eski JS penceresi + **13 gerçek SIGKILL/profil yeniden açılışı**:
+
+| İşlem / eski test adı | Kesinti ve beklenen sonuç | Sonuç |
+|---|---|---|
+| migration/transaction | List put sonrası açık transaction sonlandırılır; commit olmamış liste ve marker yoktur; tekrar aktarım tamdır | Geçti |
+| complete/transaction | Commit olmayan tamamlanma kısmen görünmez; eski tam liste kalır | Geçti |
+| add/prepared, complete/prepared | Yeni mimaride eski prepare aralığı yoktur; kabul edilmiş sonucu temsil eden atomik commit sonrası yanıt kesilir; tam yeni sonuç beklenir | Geçti |
+| delete/written, replace/written | Liste ve marker/makbuz birlikte commit; yanıt öncesi süreç öldürülür | Geçti |
+| **complete/finalized, reorder/finalized** | Önceki başarısız testteki **aynı görev durumu/sıra beklentisi**, commit sonrası derhal SIGKILL | **Geçti** |
+| edit/reactivate/move/merge/autosave finalized | Her biri commit sonrası yanıttan önce SIGKILL | Geçti |
+
+Her yeniden açılışta **aynı kalıcı profil**, tam görev alanları/sırası, marker/makbuz, eski localStorage kopyası, yeni UI kaydı, offline açılış ve JSON yedeği kontrol edildi. Test yalnız kendi başlattığı Chromium process group'unu öldürür; gerçek kullanıcı verisi yoktur. Bu bir JS exception simülasyonu değildir. Fiziksel güç kesintisi veya iPhone testi de değildir.
+
+`lists.put`, `meta.put`, `receipts.put` üzerinde gerçek IDB hata enjeksiyonu transaction'ın tamamını abort eder; eski kaynak korunur, marker/receipt kısmen oluşmaz, retry başarılıdır. Node dublörleriyle hata enjeksiyonu ve gerçek motor/process deneyleri ayrı tutulur.
+
+Kanıt: [gerçek süreç kayıtları](indexeddb-crash-results.txt), [test matrisi](indexeddb-test-results.json). Önceki başarısız test silinmedi/atlanmadı; kullanıcı sonucu gevşetilmedi. Geçici günlük olmaması nedeniyle iç kesinti noktalarının yeni atomik sınırdaki eşlemesi açıkça yukarıdadır.
+
+## Görsel, PWA ve depolama koruması
+
+320, 390, 768, 1440 px dahil mevcut genişlik/yükseklik matrisleri geçti. Gün/görev görünümü ve görev menüsü current main'e karşı maskesiz piksel karşılaştırmasında aynıdır. 19 korunan dosya başlangıç PR commit'iyle byte düzeyinde aynıdır: CSS, icons.js, V16/V2-C SVG, dört PNG, index.html, manifest, version.js, task-order.js, drag-order.js, bullet-list.js, drafts.js, updates.js, backup.js, public-config.js, package.json.
+
+V16 SHA-256: `e91881b7d10398f732d2d259ab26ad8652adba78081233439e696bf883451ba3`. PWA shell v25'e `task-database.js` eklendi, kaldırılan write-guard.js artık kabukta değildir. Normal güncelleme, eski cache temizliği, kullanıcı onayı ve offline kayıt/yedekleme korunur.
+
+Gizlilik içeriğinde yalnız teknik depolama paragrafı ve tarih güncellendi; ortak kaynaktan statik `privacy.html` üretildi ve tutarlılık testi geçti. Marka, diğer yardım/koşul/iletişim metinleri değişmedi. Yeni bağımlılık/harici servis/telemetri/izin/CI yoktur. Değişen üretim satırları güvenli DOM/sır/ağ API'si bakımından elle ve sınırlı desen incelemesiyle kontrol edildi; tam güvenlik taraması iddia edilmez.
+
+## Performans ölçümü
+
+100 sentetik görev, 390 px, aynı Cloud Chromium ve geçici yerel sunucu. Baseline main `c1d0c3d`, aday bu dal. Gerçek `performance.now()` kullanıldı; kabul edilen ölçümde Playwright saat taklidi yoktur. İlk yükleme tek örnektir; cache ve Cloud yükü nedeniyle hız kazanımı iddiası yapılmaz. Warm başlangıç 5, native click→tamamlanmış DOM 10, izole storage 20 örnek.
+
+| Medyan | 1.14.2 baseline | Yeni IDB |
+|---|---:|---:|
+| Warm açılış | 55 ms | 54.6 ms |
+| Native tamamlama → DOM | 15.75 ms | 32.65 ms |
+| İzole depolama | 0.0 ms | 1.15 ms |
+
+Atomik kalıcılık beklenmesi tamamlamanın görünür güncellenmesine yaklaşık **16,9 ms** medyan eklemiştir; bu maliyet gizlenmez. Genel DOM/render mimarisi değiştirilmemiştir. Ölçümler fiziksel telefon, üretim interneti, 20.000 görev veya tüm donanımlar için garanti değildir. [Ham ölçümler ve örnek sayıları](indexeddb-performance.json).
+
+Depolama: güncel liste tek yetkili kopyadır; eski LS ilk geçişin sabit kaynak kopyasıdır. Sürekli çift yazım veya iki yönlü sync yoktur. Bir önceki WAL tam sonuç snapshot'ı ve hash-head yoktur. Transaction sırasında motorun atomik çalışma alanı dışında kalıcı ikinci görev günlüğü birikmez; yalnız gerekli içeriksiz form makbuzları kalır.
+
+## İlk başarısız koşular ve düzeltmeleri
+
+- İlk mimari uyarlamada testler eski LS kaydını güncel veri sanıyor, quota'yı artık görev yazmayan Storage.setItem'a enjekte ediyor ve yeniden açma dublörünü yeni boş IDB ile başlatıyordu. Yetkili okuma, gerçek IDB put/commit probu ve paylaşılan test DB'siyle düzeltildi; aynı veri/tek-yazma/draft/Undo/drag iddiaları korundu.
+- Fixture bir uygulama zaten boş marker oluşturduktan sonra LS'ye seed yazıyordu. Bu yeni mimaride bilinçli olarak otomatik yeniden aktarılmaz. Fixture artık ilk kaynakta veya yetkili transaction API'sinde hazırlanır.
+- Asenkron restore'ın bitmesini bekleme, kapalı dialog içindeki disabled düğmeyi de sayıyordu. Yalnız görünür pending kontrolleri beklenir; bütün veri doğrulama iddiaları kalır.
+- Kota dublörü write olmayan read transaction'ını da düşürüyordu. Gerçek put hatasıyla eşdeğer enjeksiyona çevrildi. Geçici ilk IDB hatasından sonra girişlerin yeniden etkinleşmemesi gerçek regresyondu; düzeltildi ve yeni UI regresyonuyla doğrulandı.
+- Info kapanışına eklenen gereksiz veri refresh'i erişim sayacını bozdu; kaldırıldı. Bilgi ekranlarının görev verisine erişmeme beklentisi aynen geçti.
+- Dondurulmuş eski SW'yi unregister/reregister ile zorlayan ilk harness, eski cache'i tekrar kontrolcü yapabiliyordu; bu koşu başarı sayılmadı. Normal v24→v25 iki pencere kontrolü ayrı korunurken, orphan eski JS senaryosu testte sadece eski pencerede SW erişimsizliği koşulu enjekte edilerek izole edildi. V24 handler/native click gerçek kaldı; yeni sayfa normal v25 SW kullanır.
+- İlk performans seed'inde namespace başındaki slash eksikti ve bir ara ölçüm saati emüleydi; bu değerler kabul ölçümü olarak kullanılmadı. Son ölçüm doğru key ve gerçek performance saatiyle yapıldı.
+- Eski saveTasks ihracını kullanan bir metin testi, kaldırılan LS yazıcısı nedeniyle başarısız oldu. Aynı anlamlı boşluk/JSON/legacy değişmezliği beklentisi, gerçek task-store API'siyle daha güçlü şekilde doğrulandı.
+
+## Sınırlar ve teknik kabul
+
+- WebKit executable ortamda yoktur; WebKit ve fiziksel iPhone/Safari testi yapılmadı. Chromium touch/SIGKILL emülasyonu fiziksel cihaz veya güç kesintisi testi değildir.
+- Tarayıcı site verisi silinmesi/eviction, fiziksel disk bozulması ve commit edilmemiş son klavye girdisi için mutlak garanti yoktur. İlk aktarım tamamlanmadan önce eski motorun kendisinin diske kalıcılaştırmadığı kaynak yazımları için de yeni sürüm geriye dönük disk garantisi vermez; migration crash testinde önceden kalıcı kaynak kullanılır. Site verisi/anahtar temizleme önerilmez.
+- Kontrol dışında kalan eski JS'nin kendi kopyasında yaptığı değişiklikler yeni görevlere otomatik dönüştürülmez. İki kaydı kullanıcının değerlendirmesi gerekir; bu gizlenmeyen geçiş sınırıdır. Yeni IDB verileri korunur ve yedeklenebilir.
+- Eski prototip DB'sinden aktarma yapılmaz; yayımlanmış v24 localStorage kaynağı ve eski Envudo/Evudo JSON dosyaları desteklenen geçiştir.
+- 20.000 toplam görev / 5 MiB yedek sınırı tutarsızlığı bilinen sınır olarak kalır. IDB daha büyük depo tutabilir; yeni kayıt limiti veya yedek formatı eklenmedi. EV-03 kontrast kullanıcı kararıyla korunur, tam WCAG AA iddiası yoktur. EV-05 Git geçmişi ve EV-06 genel renderer kapsam dışıdır.
+
+**Sonuç:** Doğrulanan koşullarda committed veri kaybı veya giderilebilir kesinti sonrası kalıcı kayıt engeli saptanmadı. Önceki complete/finalized ve reorder/finalized engeli tek yetkili IDB transaction'ıyla giderildi. PR incelemeye hazırdır; fiziksel cihaz kabulü ayrı kalır. Merge/release/Pages yayını kullanıcı onayı olmadan yapılmaz.
+
+## Bu mimari aşamada değişen dosyalar
+
+Üretim: `task-database.js` (yeni), `task-store.js`, `app.js`, `settings.js`, `storage.js`, `sw.js`; `write-guard.js` kaldırıldı. Teknik gizlilik: `information.js`, `privacy.html`. Testler: yeni `database-fixture.js`, `browser_storage_performance.py`; `guard-fixture.js` kaldırıldı; mevcut task-store/interaction/core/list-text/information unit testleri ve 14 mevcut Chromium betiği ile kesinti betiği yetkili depoya uyarlandı. Belgeler: README, bu rapor ve üç yeni IDB kanıt/ölçüm dosyası. Ayrıntılı diff PR #27'dedir.
+
+---
+
+<details>
+<summary>Önceki aşamaların tarihsel raporları (son kabul sonucu değildir)</summary>
+
 # PR #27 — Güvenli işlem kurtarma incelemesi (6 Aralık 2026)
 
 **Teknik kabul: KABUL EDİLEMEZ / TASLAK.** Aşağıdaki yeni inceleme önceki teslim sonucunun yerine geçer. Sürüm **1.14.3 / PWA v25** kalır. Kaynak: PR #27, `fix/final-audit-data-integrity`, başlangıç `3b1d757e378eaac9f4ead9303c49652d009fddb9`; main `c1d0c3d79120b54f5dcd8abc1e40ed5b1ebe729d`.
@@ -218,3 +362,5 @@ V16 SHA-256: `e91881b7d10398f732d2d259ab26ad8652adba78081233439e696bf883451ba3`.
 Üretim: `app.js`, `task-store.js` (yeni), `write-guard.js` (yeni), `storage.js`, `backup.js`, `settings.js`, `updates.js`, `drag-order.js`, `sw.js`, `version.js`. Belgeler: kök `README.md`, bu yeni QA kaydı. Testler: yeni `task-store.test.js`, `browser_data_integrity.py`; mevcut `core.test.js`, `interaction.test.js`, `updates.test.js` ve 13 Chromium betiğinin async/sürüm/fixture beklentileri. Geçerli davranış kontrolleri korunmuştur.
 
 Görev modeli ve ana anahtar, JSON formatı/sürümü, marka dosyaları, renkler ve tasarım değişmez. GitHub Pages ayarı, depo ayarı, Git tarihi, release veya canlı yayın değiştirilmez. PR inceleme içindir; birleştirme kullanıcı onayı gerektirir.
+
+</details>

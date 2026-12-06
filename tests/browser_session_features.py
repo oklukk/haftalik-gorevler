@@ -1,3 +1,5 @@
+from browser_smoke import raw_tasks
+from browser_smoke import install_probe, read_tasks, set_quota
 """Foreground ordering, mixed-group native drag, sticky settings and clipboard."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -76,13 +78,12 @@ def settings_checks(browser,url):
 def session_checks(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    seed=page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
+    seed=read_tasks(page,KEY)
     seed[0]['text']='Uzun görev A\n• Süt\n• Ekmek'
     seed.append({'id':'friday','date':'2026-11-13','text':'Cuma','completed':False})
     replace_fixture(page,seed);page.reload()
-    page.evaluate('''key=>{window.writes=0;window.originalSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return originalSet.call(this,k,v);};}''',KEY)
-    def stored():return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
+    install_probe(page,'writes')
+    def stored():return read_tasks(page,KEY)
     def visible():return page.locator('.today .daily-tasks .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
     def task(id):return page.locator(f'.daily-tasks [data-task-id="{id}"]')
     def activate(node):node.tap() if mobile else node.click();settle_writes(page)
@@ -141,9 +142,9 @@ def session_checks(browser,url,mobile):
     start('E');move('friday');end();assert stored()==before
     start('A');move('E');end(cancel=True);assert stored()==before
     start('A');move('E');page.evaluate('dispatchEvent(new Event("blur"))');end();assert stored()==before
-    page.evaluate('''key=>{window.quotaSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return quotaSet.call(this,k,v);};}''',KEY)
+    set_quota(page,True)
     old_view=visible();start('A');move('E');end();assert stored()==before and visible()==old_view
-    page.evaluate('()=>{Storage.prototype.setItem=window.quotaSet;}')
+    set_quota(page,False)
     # The visual order survives CRUD, navigation, and both kinds of dialogs.
     activate(page.locator('.today .add'));page.locator('.editor textarea').fill('Yeni görev');activate(page.locator('.edit-save'))
     new=stored()[-1];assert visible()==['E','B','A',new['id'],'D','C']
@@ -187,9 +188,9 @@ def session_checks(browser,url,mobile):
     background();expect(field).to_have_value('• ');expect(field).to_be_focused();assert stored()==records
     activate(page.locator('.edit-cancel'))
     edit_task(page,task('A'));field=page.locator('.task-edit textarea');field.fill('Kota taslağı\n• ')
-    page.evaluate('''key=>{window.resumeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return resumeSet.call(this,k,v);};}''',KEY)
+    set_quota(page,True)
     background();expect(field).to_have_value('Kota taslağı\n• ');expect(field).to_be_focused();assert stored()==records
-    page.evaluate('()=>{Storage.prototype.setItem=window.resumeSet;}');activate(page.locator('.edit-cancel'))
+    set_quota(page,False);activate(page.locator('.edit-cancel'))
     assert page.evaluate('Object.keys(localStorage)')==[KEY]
     assert not errors,errors;context.close()
     print('PASS: foreground completion/undo/counters/progress, mixed keyboard+native drag/other-slot geometry/cancel/quota, CRUD/date/weeks/dialogs, carryover, hidden/reload normal order, durable data ('+('touch' if mobile else 'mouse')+')',flush=True)
@@ -202,9 +203,9 @@ def clipboard_checks(browser,url,mobile):
     seed=[{'id':f'copy{i}','date':'2026-11-12','text':text,'completed':i==1} for i,text in enumerate(texts)]
     seed.append({'id':'carry-copy','date':'2026-11-01','text':texts[2],'completed':False})
     replace_fixture(page,seed);page.reload()
-    page.evaluate('''key=>{window.copyWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)copyWrites++;return set.call(this,k,v);};}''',KEY)
+    install_probe(page,'copyWrites')
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    def raw():return page.evaluate('(k)=>localStorage.getItem(k)',KEY)
+    def raw():return raw_tasks(page,KEY)
     before=raw();order=page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
     def activate(node):node.tap() if mobile else node.click();settle_writes(page)
     def menu(id):

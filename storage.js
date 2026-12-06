@@ -15,10 +15,6 @@ export function readTasks(storage, key) {
   return tasks;
 }
 
-export function saveTasks(storage, key, tasks) {
-  storage.setItem(key, JSON.stringify(tasks));
-}
-
 // Normalize only the legacy final empty marker, in an editor or on an explicit
 // save. Reading existing tasks and importing/exporting backups stay lossless.
 export const withTrailingBulletSpace = text => text.replace(/(^|\n)•$/, '$1• ');

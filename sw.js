@@ -4,7 +4,7 @@ const PREFIX = `haftalik-gorevler:${self.registration.scope}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './dates.js', './storage.js',
-  './write-guard.js', './task-store.js', './task-order.js', './drag-order.js', './bullet-list.js', './drafts.js', './icons.js', './backup.js', './settings.js', './updates.js', './version.js',
+  './task-database.js', './task-store.js', './task-order.js', './drag-order.js', './bullet-list.js', './drafts.js', './icons.js', './backup.js', './settings.js', './updates.js', './version.js',
   './information.js', './public-config.js', './privacy.html',
   './manifest.webmanifest', './icons/evudo-logo-v16.svg', './icons/icon.svg', './icons/icon-192.png',
   './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'

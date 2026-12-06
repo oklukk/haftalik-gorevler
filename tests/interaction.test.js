@@ -1,4 +1,4 @@
-import { memoryGuard } from './guard-fixture.js';
+import { memoryDatabase } from './database-fixture.js';
 // These tests exercise the real app handlers in a minimal DOM double.
 // They do not replace real Safari/Chrome layout, keyboard or offline browser QA.
 import test from 'node:test';
@@ -50,6 +50,7 @@ class Node {
   }
 }
 
+const testDatabases = new WeakMap();
 async function boot(values=new Map(), hash='', navigator={}) {
   const document={hidden:false, documentElement:{style:{setProperty(){}}}, handlers:{}, addEventListener(name,fn){this.handlers[name]=fn;}};
   document.createElement=tag=>new Node(tag,document);
@@ -71,8 +72,8 @@ async function boot(values=new Map(), hash='', navigator={}) {
   const temporary=new Map();
   const sessionStorage={getItem:k=>temporary.get(k)??null,setItem:(k,v)=>temporary.set(k,v),removeItem:k=>temporary.delete(k)};
   navigator={locks:{async request(name,options,run){return run();}},...navigator};
-  const guard=memoryGuard();
-  const sandbox={...transactions,createTaskStore:options=>transactions.createTaskStore({...options,guard}),AbortController,createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,clearTimeout(){},setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator,requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
+  const database=testDatabases.get(values)??memoryDatabase();testDatabases.set(values,database);
+  const sandbox={...transactions,createTaskStore:options=>transactions.createTaskStore({...options,database}),AbortController,createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,clearTimeout(){},setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator,requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
   const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*;\n/gm,'')
     .replace('import.meta.url',JSON.stringify('https://example.test/haftalik/app.js'));
@@ -82,12 +83,12 @@ async function boot(values=new Map(), hash='', navigator={}) {
   const add=async (button,text)=>{await button.fire('click'); const input=byClass('editor')[0].children[0]; assert.equal(document.activeElement,input); input.value=text; await byClass('edit-save')[0].fire('click');};
   const flush=async ()=>{while(timers.length)await timers.shift()();while(frames.length)await frames.shift()();};
   await flush();
-  return {app,notice,location,history,values,byClass,add,document,listeners,flush,async setNow(value){now=new Date(value);await listeners.tick();await flush();}};
+  return {database,app,notice,location,history,values,byClass,add,document,listeners,flush,async setNow(value){now=new Date(value);await listeners.tick();await flush();}};
 }
 
 const stored = tasks => new Map([[storage.storageKey('/haftalik/'),JSON.stringify(tasks)]]);
 const task = (id,date,completed=false) => ({id,date,text:id,completed});
-const saved = ui => JSON.parse(ui.values.get(storage.storageKey('/haftalik/')));
+const saved = ui => ui.database.peek().tasks ?? [];
 const rows = (ui,name) => ui.byClass(name)[0]?.children ?? [];
 const clickTask = async (ui,id,within='carry-tasks') => {
   const list=ui.byClass(within)[0];
@@ -274,7 +275,7 @@ test('Kaydetme hatasında taslak ve eski görevler kaybolmaz', async () => {
   const values=new Map();
   const ui=(await boot(values));
   await ui.add(ui.byClass('add')[3],'Önceki görev');
-  values.set=()=>{throw new Error('QuotaExceededError');};
+  ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw new Error('QuotaExceededError');};
   await ui.add(ui.byClass('add')[3],'Kaydedilemeyen taslak');
   assert.equal(ui.byClass('task').length,1);
   assert.equal(ui.byClass('editor')[0].children[0].value,'Kaydedilemeyen taslak');
@@ -303,7 +304,7 @@ test('Başarısız tamamlama depodaki veriyi ve devreden sayacını değiştirme
   const values=stored([task('old','2026-11-01')]);
   const ui=(await boot(values));
   const before=values.get(storage.storageKey('/haftalik/'));
-  values.set=()=>{throw new Error('QuotaExceededError');};
+  ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw new Error('QuotaExceededError');};
   await clickTask(ui,'old');
   assert.equal(values.get(storage.storageKey('/haftalik/')),before);
   assert.equal(rows(ui,'carry-tasks')[0].children[0].attributes['data-completed'],'false');
@@ -349,7 +350,7 @@ test('Ortak formdaki Liste düğmesi kaydetmez; iki formda da aynı kayıt/iptal
 test('Ayrılış iki formu eşzamanlı kaydedip kapatır; visibility/pagehide ikinci kayıt oluşturmaz', async () => {
   const ui=(await boot());await ui.byClass('add')[3].fire('click');
   ui.byClass('editor')[0].children[0].value='Ayrılırken\nkorunan metin';
-  let writes=0;const set=ui.values.set.bind(ui.values);ui.values.set=(k,v)=>{if(k===storage.storageKey('/haftalik/'))writes++;return set(k,v);};
+  let writes=0;ui.database.onWrite=()=>writes++;
   ui.document.hidden=true;await ui.document.handlers.visibilitychange();await ui.listeners.pagehide();
   assert.equal(saved(ui).length,1);assert.equal(writes,1);assert.equal(ui.byClass('editor').length,0);
   const original=saved(ui)[0];await editTask(ui,original.id,'Düzenlenen metin');
@@ -365,7 +366,7 @@ test('Ayrılışta boş yeni görev kapanır; boş düzenleme veya kota hatası 
   await editTask(ui,'today','   ');await ui.listeners.pagehide();
   assert.equal(saved(ui)[0].text,'today');assert.equal(ui.byClass('task-edit').length,1);
   ui.byClass('task-edit')[0].children[0].value='Kota taslağı';
-  ui.values.set=()=>{throw new Error('QuotaExceededError');};await ui.listeners.pagehide();
+  ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw new Error('QuotaExceededError');};await ui.listeners.pagehide();
   assert.equal(saved(ui)[0].text,'today');assert.equal(ui.byClass('task-edit')[0].children[0].value,'Kota taslağı');
   assert.equal(ui.notice.hidden,false);
 });
@@ -436,13 +437,13 @@ test('Otomatik kayıt hatası taslağı korur; İptal eski veriyi korur; IME bit
   const values=stored([task('today','2026-11-12')]), ui=(await boot(values));
   await editTask(ui,'today');
   let input=ui.byClass('task-edit')[0].children[0];input.value='Değişiklik\ntaslağı';
-  const set=values.set.bind(values);values.set=()=>{throw new Error('QuotaExceededError');};
+  const set=values.set.bind(values);ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw new Error('QuotaExceededError');};
   ui.app.focus();await ui.flush();
   assert.equal(ui.document.activeElement,input);
   assert.equal(input.value,'Değişiklik\ntaslağı');assert.equal(saved(ui)[0].text,'today');
   ui.byClass('edit-cancel')[0].focus();await ui.flush();await ui.byClass('edit-cancel')[0].fire('click');
   assert.equal(saved(ui)[0].text,'today');
-  values.set=set;
+  ui.database.fault=null;
   await ui.byClass('add')[3].fire('click');input=ui.byClass('editor')[0].children[0];
   input.value='IME\nmetni';await input.fire('compositionstart');ui.app.focus();await ui.flush();
   assert.equal(saved(ui).length,1);
@@ -477,7 +478,7 @@ test('Boş veya kaydedilemeyen düzenleme taslağı korunur; gezinme taslağı s
   assert.equal(ui.byClass('task-edit').length,1);assert.equal(saved(ui)[0].text,'today');
   await ui.byClass('previous-week')[0].fire('click');assert.equal(ui.byClass('today').length,1);
   ui.byClass('task-edit')[0].children[0].value='Kaydedilemeyen metin';
-  values.set=()=>{throw Error('quota');};
+  ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw Error('quota');};
   await ui.byClass('edit-save')[0].fire('click');
   assert.equal(ui.byClass('task-edit')[0].children[0].value,'Kaydedilemeyen metin');
   assert.equal(saved(ui)[0].text,'today');
@@ -507,9 +508,9 @@ test('Silme açık onay ister; iptal ve kaydetme hatası verileri korur',async (
   assert.equal(saved(ui).length,2);await ui.byClass('task-delete-cancel')[0].fire('click');
   assert.equal(saved(ui).length,2);
   await openMenu(ui,'old','carry-tasks');await ui.byClass('task-delete-action')[0].fire('click');
-  const original=values.set.bind(values);values.set=()=>{throw Error('quota');};
+  const original=values.set.bind(values);ui.database.fault=(stage,next)=>{if(stage==='staged'&&next.write)throw Error('quota');};
   await ui.byClass('task-delete-confirm')[0].fire('click');assert.equal(saved(ui).length,2);
-  values.set=original;await ui.byClass('task-delete-confirm')[0].fire('click');
+  ui.database.fault=null;await ui.byClass('task-delete-confirm')[0].fire('click');
   assert.deepEqual(saved(ui),[task('keep','2026-11-12')]);assert.equal(rows(ui,'carry-tasks').length,0);
 });
 
@@ -593,8 +594,7 @@ test('Kopyalama birebir metni kullanıcı eylemiyle gönderir; yalnız başarıl
 test('Metin ve simge tek erişilebilir tamamlama butonundadır; bir tıklama bir kayıt yazar',async () =>{
  const values=stored([task('A','2026-11-12'),task('past','2026-11-09')]);
  const set=values.set.bind(values);let writes=0;
- values.set=(key,value)=>{if(key===storage.storageKey('/haftalik/'))writes++;return set(key,value);};
- const ui=(await boot(values));
+ const ui=(await boot(values));ui.database.onWrite=()=>writes++;
  assert.equal(ui.byClass('task-edit-target').length,0);
  for(const within of ['daily-tasks','carry-tasks']) {
   const list=within==='daily-tasks'?ui.byClass(within)[3]:ui.byClass(within)[0];
@@ -606,4 +606,12 @@ test('Metin ve simge tek erişilebilir tamamlama butonundadır; bir tıklama bir
   assert.equal(ui.byClass('task-edit').length,0);
   assert.equal(saved(ui).find(t=>t.id===(within==='daily-tasks'?'A':'past')).completed,true);
  }
+});
+
+test('Geçici başlangıç IDB hatası boş başarı sayılmaz; yeniden görünür olduğunda eski veri ve girişler geri açılır',async()=>{
+ const values=stored([task('kept','2026-11-12')]),database=memoryDatabase();
+ database.fault=()=>{throw Error('temporary IDB open failure')};testDatabases.set(values,database);
+ const ui=await boot(values);assert.equal(ui.byClass('add')[3].disabled,true);assert.equal(database.peek().meta,undefined);
+ database.fault=null;await ui.listeners.pageshow();await ui.flush();
+ assert.deepEqual(saved(ui),[task('kept','2026-11-12')]);assert.equal(ui.byClass('add')[3].disabled,false);
 });

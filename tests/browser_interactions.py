@@ -1,3 +1,5 @@
+from browser_smoke import raw_tasks
+from browser_smoke import install_probe
 """Focused regression: unchanged normal UI, input modality and consumed holds."""
 from datetime import datetime
 from functools import partial
@@ -96,8 +98,8 @@ def interactions(browser,url):
     context,page=load(browser,url)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     key='haftalik-gorevler:v1:'+page.evaluate('location.pathname')
-    page.evaluate('(key)=>{window.writes=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)writes++;return set.call(this,k,v);}}',key)
-    def stored():return page.evaluate('(k)=>localStorage.getItem(k)',key)
+    install_probe(page,'writes')
+    def stored():return raw_tasks(page,key)
     def writes():return page.evaluate('writes')
     def control(id):return page.locator(f'.today .daily-tasks [data-task-id="{id}"]')
     def row(id):return control(id).locator('..')

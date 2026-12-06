@@ -68,8 +68,9 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
     incoming = null; snapshot = null; preview.hidden = true; second.hidden = true;
     mode.value = 'merge'; warning.hidden = true; apply.textContent = 'Birleştirmeyi Onayla';
   }
-  function readPreview() {
-    const current = getTasks();
+  async function readPreview(sequence = fileSequence) {
+    const current = await getTasks();
+    if (sequence !== fileSequence || !incoming) return null;
     snapshot = JSON.stringify(current);
     const result = previewMerge(current, incoming);
     summary.textContent = `Yedek: ${result.total} görev · Cihazda: ${result.current} · Yeni: ${result.added} · Aynı: ${result.identical} · Çakışan: ${result.conflicts}. Birleştirmede ${result.added} görev eklenecek; ${result.conflicts} çakışmada mevcut kayıt korunacak.`;
@@ -78,29 +79,29 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
   let restoring = false;
   async function restore(replace) {
     if (!incoming || restoring) return;
-    restoring = true;
+    restoring = true; apply.disabled = final.disabled = true;
     const sequence = fileSequence, approved = incoming, approvedSnapshot = snapshot;
     const valid = () => sequence === fileSequence && dialog.open && screen === 'restore';
     try {
       // Recheck after the preview: another tab must not be silently overwritten.
-      const current = getTasks();
+      const current = await getTasks();
       if (JSON.stringify(current) !== snapshot) {
-        readPreview(); second.hidden = true;
+        await readPreview(sequence); second.hidden = true;
         report('Cihazdaki görevler değişti. Güncel önizlemeyi kontrol edip yeniden onaylayın.'); return;
       }
       if (!await prepareUpdate()) { report('Açık görev taslağı kaydedilemedi. Geri yükleme yapılmadı.'); return; }
       if (!valid()) return;
-      if (JSON.stringify(getTasks()) !== approvedSnapshot) {
-        readPreview(); second.hidden = true;
+      if (JSON.stringify(await getTasks()) !== approvedSnapshot) {
+        await readPreview(sequence); second.hidden = true;
         report('Taslak kaydedildi. Güncellenen önizlemeyi yeniden onaylayın.'); return;
       }
       const next = replace ? approved : previewMerge(current, approved).tasks;
       const saved = await commitTasks(next, approvedSnapshot, valid);
       if (!valid()) return;
-      if (!saved) { readPreview(); second.hidden = true; report('Kaydedilemedi. Önceki görevler korundu. Güncel önizlemeyi kontrol edip yeniden onaylayın.'); return; }
+      if (!saved) { await readPreview(sequence); second.hidden = true; report('Kaydedilemedi. Önceki görevler korundu. Güncel önizlemeyi kontrol edip yeniden onaylayın.'); return; }
       leaveScreen(true); report('Geri yükleme tamamlandı. Görevler bu cihazda kaydedildi.', importButton);
     } catch { report('Mevcut görevler okunamadı. Hiçbir kayıt değiştirilmedi.'); }
-    finally { restoring = false; }
+    finally { restoring = false; apply.disabled = final.disabled = false; }
   }
   const file = make('input', 'backup-file'); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true;
   file.addEventListener('change', async () => {
@@ -112,7 +113,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
       if (selected.size > MAX_BACKUP_BYTES) throw new Error('Yedek en fazla 5 MB olabilir.');
       const parsed = parseBackup(await selected.text());
       if (sequence !== fileSequence || !dialog.open) return;
-      incoming = parsed; readPreview(); enterScreen('restore', importButton, 'Yedeği Geri Yükle');
+      incoming = parsed; if (!await readPreview(sequence) || sequence !== fileSequence || !dialog.open) return; enterScreen('restore', importButton, 'Yedeği Geri Yükle');
       report('Dosya doğrulandı. Henüz hiçbir kayıt değiştirilmedi.');
     } catch (error) { if (sequence === fileSequence && dialog.open) { leaveScreen(true); report(error.message, importButton); } }
     finally { if (sequence === fileSequence) file.value = ''; }
@@ -121,7 +122,7 @@ export function setupSettings({ getTasks, commitTasks, beforeOpen, afterClose, p
     const origin = screen;
     const feedback = text => { if (dialog.open && screen === origin) report(text, anchor); };
     try {
-      const text = createBackup(getTasks());
+      const text = createBackup(await getTasks());
       const name = `evudo-haftalik-gorevler-${dateKey(new Date())}.json`;
       const blob = new File([text], name, { type: 'application/json' });
       if (navigator.canShare?.({ files: [blob] }) && navigator.share) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { dateKey, parseDate, weekDays, fullDate, weekLabel, shiftWeek, weekTitle } from '../dates.js';
-import { readTasks, saveTasks, makeTask, storageKey } from '../storage.js';
+import { readTasks, makeTask, storageKey } from '../storage.js';
 
 test('Pazartesi–pazar: hafta, ay, yıl ve artık gün geçişleri', () => {
   for (const [today, monday, sunday] of [
@@ -44,7 +44,7 @@ test('Boş görevler reddedilir; Türkçe metin, kimlik ve tamamlanma kalıcıd�
   const task = makeTask('2026-11-12','  Çözümleri gözden geçir  ','one');
   assert.deepEqual(task, { id:'one',date:'2026-11-12',text:'Çözümleri gözden geçir',completed:false });
   const past = makeTask('2026-11-01','Geçmiş görev','past');
-  saveTasks(storage,key,[past,{...task,completed:true}]);
+  storage.setItem(key,JSON.stringify([past,{...task,completed:true}]));
   const restored = readTasks(storage,key);
   assert.equal(restored[1].completed,true);
   assert.equal(restored[0].date,'2026-11-01');
@@ -98,7 +98,7 @@ test('Service worker: alt dizin, ilk önbellek, çevrimdışı açılış ve gü
   assert(entries.has(`${scope}app.js`));
   assert(entries.has(`${scope}bullet-list.js`));
   assert(entries.has(`${scope}drafts.js`));
-  for (const file of ["write-guard.js","task-store.js","privacy.html","information.js","public-config.js","icons/evudo-logo-v16.svg"]) assert(entries.has(`${scope}${file}`));
+  for (const file of ["task-database.js","task-store.js","privacy.html","information.js","public-config.js","icons/evudo-logo-v16.svg"]) assert(entries.has(`${scope}${file}`));
   handlers.activate({waitUntil:promise=>{pending=promise;}});
   await pending;
   assert.deepEqual(deleted,[`${prefix}v24`]);

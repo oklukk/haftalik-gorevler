@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Native two-page Web Locks regressions; no production test hooks or real data."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -24,10 +25,10 @@ def load(c,url):
     p=c.new_page();p.set_default_timeout(12000)
     p.clock.set_fixed_time(datetime(2026,11,12,12,tzinfo=ZoneInfo('Europe/Istanbul')))
     p.goto(url);p.evaluate('navigator.serviceWorker.ready');p.wait_for_function('navigator.serviceWorker.controller!==null')
-    p.evaluate('(key)=>{window.writes=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)writes++;return set.call(this,k,v)}}',KEY)
+    install_probe(p,'writes')
     return p
 
-def data(p):return p.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
+def data(p):return read_tasks(p,KEY)
 def task(p,id='base'):return p.locator(f'.daily-tasks [data-task-id="{id}"]')
 def add_form(p,text):p.locator('.today .add').tap();p.locator('.editor textarea').fill(text)
 def save(p):p.locator('.edit-save').tap();settle_writes(p)
@@ -131,7 +132,7 @@ def order_restore(browser,url):
 def failures(browser,url):
     c=new_context(browser,url);a=load(c,url);owner=load(c,url);hold(owner);add_form(a,'Kilit zaman aşımı taslağı')
     a.locator('.edit-save').tap();queued(owner,1)
-    expect(a.locator('.edit-error')).to_contain_text('kilidi alınamadı',timeout=8000)
+    expect(a.locator('.edit-error')).to_contain_text('zaman aşımına',timeout=8000)
     assert len(data(a))==1 and a.evaluate('sessionStorage.length')==1
     expect(a.locator('.editor textarea')).to_have_value('Kilit zaman aşımı taslağı')
     release(owner);save(a);assert len(data(a))==2
@@ -145,26 +146,23 @@ def failures(browser,url):
     a.reload();expect(a.locator('.editor textarea')).to_have_value('Yenilemede korunan bekleyen taslak')
     release(owner);save(a);assert len(data(a))==4
     # Quota affects only the task key, not the recovery journal.
-    a.evaluate('(key)=>{window.nativeSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException("quota","QuotaExceededError");return nativeSet.call(this,k,v);}}',KEY)
+    set_quota(a,True)
     add_form(a,'Kota taslağı');save(a);expect(a.locator('.edit-error')).to_contain_text('kaydedilemedi')
     assert len(data(a))==4;expect(a.locator('.editor textarea')).to_have_value('Kota taslağı')
-    a.evaluate('() => {Storage.prototype.setItem=window.nativeSet;}');a.locator('.edit-cancel').tap();settle_writes(a)
+    set_quota(a,False);a.locator('.edit-cancel').tap();settle_writes(a)
     c.close();print('PASS EV-01: lock timeout, owner close, queued reload/journal recovery, quota failure all preserve records/drafts',flush=True)
-    c=new_context(browser,url,unsupported=True);a=load(c,url);add_form(a,'Desteksiz tarayıcı taslağı');a.locator('.edit-save').tap()
-    expect(a.locator('.edit-error')).to_contain_text('Güvenli kayıt');assert data(a)==[BASE]
-    expect(a.locator('.editor textarea')).to_have_value('Desteksiz tarayıcı taslağı')
-    a.locator('.settings-button').tap()
-    with a.expect_download() as event:a.locator('.export-backup').tap()
-    assert json.loads(Path(event.value.path()).read_text())['tasks']==[BASE]
-    c.close();print('PASS EV-01: no Web Locks => no unsafe write, retained draft and working export fallback',flush=True)
-    c=new_context(browser,url,no_guard=True);a=load(c,url);add_form(a,'Güncellik desteği olmayan taslak');a.locator('.edit-save').tap()
-    expect(a.locator('.edit-error')).to_contain_text('Güvenli kayıt');assert data(a)==[BASE]
-    expect(a.locator('.editor textarea')).to_have_value('Güncellik desteği olmayan taslak');c.close()
-    print('PASS EV-01: unavailable IndexedDB guard fails closed without changing task data',flush=True)
+    c=new_context(browser,url,unsupported=True);a=load(c,url);add(a,'Web Locks olmayan güvenli kayıt')
+    assert len(data(a))==2;c.close()
+    print('PASS EV-01: Web Locks absent => atomic IDB still serializes safely',flush=True)
+    c=new_context(browser,url,no_guard=True);a=load(c,url)
+    expect(a.locator('#notice')).to_contain_text('Güvenli kayıt')
+    assert a.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==[BASE]
+    expect(a.locator('.today .add')).to_be_disabled();c.close()
+    print('PASS EV-01: IndexedDB absent => read error shown, no unsafe legacy write/fallback',flush=True)
     c=new_context(browser,url);a=load(c,url);b=load(c,url);add_form(a,'Bozuk veride korunan taslak')
-    b.evaluate('(k)=>localStorage.setItem(k,"broken-json")',KEY);expect(a.locator('#notice')).to_contain_text('okunamadı')
+    b.evaluate('(k)=>localStorage.setItem(k,"broken-json")',KEY);expect(a.locator('#notice')).to_contain_text('Eski uygulama')
     a.locator('.edit-save').tap();assert a.evaluate('(k)=>localStorage.getItem(k)',KEY)=='broken-json'
-    expect(a.locator('.editor textarea')).to_have_value('Bozuk veride korunan taslak')
+    assert data(a)[0]==BASE and data(a)[-1]['text']=='Bozuk veride korunan taslak'
     c.close();print('PASS EV-01: corrupt external store is never replaced with an empty/stale list',flush=True)
 
 

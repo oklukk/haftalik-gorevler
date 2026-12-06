@@ -1,6 +1,7 @@
 import { readTasks, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
 import { moveInGroup } from './task-order.js';
-import { createWriteGuard, storageHash } from './write-guard.js';
+import { parseDate } from './dates.js';
+import { createTaskDatabase, legacyDigest } from './task-database.js';
 
 export const WRITE_UNAVAILABLE = 'Güvenli kayıt bu tarayıcıda kullanılamıyor. Güncel bir tarayıcıyla yeniden açın. Mevcut görevlerinizi Ayarlar’dan yedekleyebilirsiniz; açık taslağınızı da kopyalayın.';
 const messageError = message => Object.assign(new Error(message), { userMessage: message });
@@ -9,131 +10,86 @@ const same = (a, b) => ['id', 'date', 'text', 'completed'].every(field => a[fiel
 const find = (tasks, id) => { const task = tasks.find(task => task.id === id); if (!task) throw conflict(); return task; };
 const textValid = text => { if (text.length > MAX_TASK_TEXT_LENGTH) throw messageError(TASK_TEXT_LIMIT_ERROR); };
 
-function abortableRead(promise, signal) {
-  return new Promise((resolve, reject) => {
-    const abort = () => { signal.removeEventListener('abort', abort); reject(new DOMException('Kayıt iptal edildi.', 'AbortError')); };
-    signal.addEventListener('abort', abort, { once: true });
-    Promise.resolve(promise).then(value => { signal.removeEventListener('abort', abort); resolve(value); }, error => { signal.removeEventListener('abort', abort); reject(error); });
-    if (signal.aborted) abort();
-  });
-}
-
-const recoveryError = () => messageError('Bekleyen kayıt güvenle tamamlanamadı. Görevleriniz ve taslağınız korunuyor; depolama alanını kontrol edip yeniden deneyin. Mevcut görevlerinizi yedekleyebilirsiniz.');
 const parse = raw => {
   const tasks = readTasks({ getItem: () => raw }, '');
-  if (new Set(tasks.map(task => task.id)).size !== tasks.length) throw messageError('Görev kimlikleri geçersiz. Hiçbir kayıt değiştirilmedi.');
+  if (tasks.some(task => !task.id.trim() || !parseDate(task.date)) || new Set(tasks.map(task => task.id)).size !== tasks.length) throw messageError('Görev kimlikleri geçersiz. Hiçbir kayıt değiştirilmedi.');
   return tasks;
 };
 
-// All writers and recovery share one origin-scoped lock. A prepared journal
-// commits to an already authorized result, never to a replayed toggle/delete.
-export function createTaskStore({ storage, key, locks, guard = createWriteGuard(), timeout = 5000 }) {
-  let pending = 0;
-  async function observe(hashes, signal) {
-    let raw, hash;
-    for (;;) {
-      signal.throwIfAborted();
-      const latest = storage().getItem(key);
-      if (hash === undefined || latest !== raw) { raw = latest; hash = await storageHash(raw); }
-      if (hashes.includes(hash)) return { raw, hash };
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
-  }
-  async function recover(record, head, signal) {
-    if (!record || record.version !== 1 || record.status !== 'prepared' ||
-        typeof record.id !== 'string' || !record.id ||
-        !/^[a-f0-9]{64}$/.test(record.before) || !/^[a-f0-9]{64}$/.test(record.after) ||
-        typeof record.data !== 'string' || (record.token !== undefined && typeof record.token !== 'string') ||
-        head !== record.before || await storageHash(record.data) !== record.after) throw recoveryError();
-    parse(record.data);
-    await observe([record.before, record.after], signal);
-    signal.throwIfAborted();
-    // Even an AFTER read might be an old cached value (ABA). Materialize the
-    // exact authorized snapshot; repeated recovery is logically idempotent.
-    storage().setItem(key, record.data);
-    await guard.finalize(key, record.id);
-  }
+export function createTaskStore({ storage, key, locks, database = createTaskDatabase(), timeout = 5000 }) {
+  let pending = 0, channel, cachedRaw, cachedDigest, legacyConflict = false;
+  const listeners = new Set();
+  const notify = () => listeners.forEach(listener => listener());
   async function run(operation, signal, intent) {
-    if (typeof locks?.request !== 'function' || !guard.supported) throw messageError(WRITE_UNAVAILABLE);
-    const controller = new AbortController();
-    const abort = () => controller.abort();
+    if (!database.supported) throw messageError(WRITE_UNAVAILABLE);
+    const controller = new AbortController(), abort = () => controller.abort();
     if (signal?.aborted) controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => controller.abort(), timeout);
-    pending++;
-    let acquired = false;
+    const timer = setTimeout(abort, timeout); pending++;
     try {
-      return await locks.request(`evudo:write:${key}`, { mode: 'exclusive', signal: controller.signal }, async () => {
-        acquired = true;
-        let state;
-        try { state = await abortableRead(guard.read(key), controller.signal); }
-        catch (error) { if (controller.signal.aborted) throw error; throw messageError(WRITE_UNAVAILABLE); }
-        if (state.pending) {
-          try { await recover(state.pending, state.head, controller.signal); }
-          catch (error) { if (controller.signal.aborted) throw error; throw recoveryError(); }
-          state = { head: state.pending.after };
-        }
-        const currentView = state.head === undefined
-          ? { raw: storage().getItem(key) } : await observe([state.head], controller.signal);
-        const current = parse(currentView.raw);
-        if (!operation) return current;
-        if (intent?.recover && await guard.has(intent.token)) {
-          if (JSON.stringify(operation(current)) === JSON.stringify(current)) { intent.stored(); return current; }
-          throw messageError('Bu kapanış kaydının sonucu daha önce işlendi veya kesinleştirilemedi. Taslağı gözden geçirip Kaydet ya da İptal seçeneğini kullanın.');
-        }
-        const next = operation(current);
-        const known = new Map(current.map(task => [task.id, task]));
-        for (const task of next) if (known.get(task.id)?.text !== task.text) textValid(task.text);
-        const changed = JSON.stringify(next) !== JSON.stringify(current);
-        if (!changed && !intent) return current;
-        const data = changed ? JSON.stringify(next) : currentView.raw;
-        const record = { version: 1, id: crypto.randomUUID(), status: 'prepared',
-          before: state.head ?? await storageHash(currentView.raw), after: await storageHash(data), data,
-          ...(intent?.token ? { token: intent.token } : {}) };
-        controller.signal.throwIfAborted(); operation.check?.();
-        try { await guard.prepare(key, record); }
-        catch { throw messageError('Güvenli kayıt bilgisi tamamlanamadı. Görevler değiştirilmedi. Mevcut görevlerinizi yedekleyin ve taslağınızı kopyalayın.'); }
-        // Until setItem succeeds this live owner knows no task write occurred;
-        // it may atomically discard its own preparation on quota/cancellation.
+      const perform = async () => {
+        // Legacy data is sampled ONLY for first import and conflict detection.
+        // A read failure is never a missing/empty task list.
+        let raw, digest, legacyError;
         try {
-          controller.signal.throwIfAborted(); operation.check?.();
-          if (changed) storage().setItem(key, data);
-        } catch (error) {
-          try { await guard.cancel(key, record.id); }
-          catch { throw recoveryError(); }
-          throw error;
-        }
-        // After task write: NEVER roll back. If finalization fails/crashes, the
-        // prepared snapshot survives for the next same-lock recovery attempt.
-        try { await guard.finalize(key, record.id); }
-        catch { throw recoveryError(); }
+          raw = storage().getItem(key);
+          if (cachedDigest === undefined || raw !== cachedRaw) { cachedDigest = await legacyDigest(raw); cachedRaw = raw; }
+          digest = cachedDigest;
+        } catch (error) { legacyError = error; }
+        const result = await database.transact(key, intent?.token, state => {
+          let meta = state.meta, current = state.tasks, imported = false;
+          if (meta === undefined) {
+            if (legacyError) throw legacyError;
+            if (current !== undefined) throw messageError('Görev aktarım kaydı bulunamadı. Mevcut veri değiştirilmedi.');
+            if (storage().getItem(key) !== raw) throw messageError('Eski görev kaydı aktarım sırasında değişti. Yeniden deneyin.');
+            current = parse(raw);
+            meta = { version: 1, migrated: true, legacyDigest: digest, legacyKind: raw === null ? 'missing' : current.length ? 'data' : 'empty', revision: 0 };
+            imported = true;
+          } else {
+            if (meta.version !== 1 || meta.migrated !== true || (!Number.isSafeInteger(meta.revision) || meta.revision < 0) || !/^[a-f0-9]{64}$/.test(meta.legacyDigest) || current === undefined) throw messageError('Görev deposu doğrulanamadı. Hiçbir kayıt değiştirilmedi.');
+            parse(JSON.stringify(current));
+          }
+          const legacyChanged = Boolean(legacyError) || meta.legacyDigest !== digest || storage().getItem(key) !== raw;
+          let next = current;
+          if (operation) {
+            operation.check?.(); next = operation(current);
+            const known = new Map(current.map(task => [task.id, task]));
+            for (const task of next) if (known.get(task.id)?.text !== task.text) textValid(task.text);
+            parse(JSON.stringify(next));
+            if (intent?.recover && state.receipt && JSON.stringify(next) !== JSON.stringify(current)) throw messageError('Bu kapanış kaydının sonucu daha önce işlendi. Taslağı gözden geçirip Kaydet ya da İptal seçeneğini kullanın.');
+            operation.check?.();
+          }
+          const changed = JSON.stringify(next) !== JSON.stringify(current);
+          return { tasks: next, meta: { ...meta, revision: meta.revision + (changed ? 1 : 0) },
+            write: imported || changed || Boolean(intent?.token && !state.receipt), legacyChanged };
+        }, controller.signal);
+        // No success or draft clearing before transaction.oncomplete.
+        legacyConflict = result.legacyChanged;
         intent?.stored();
-        return next;
-      });
+        if (result.write) channel?.postMessage({ type: 'changed' });
+        return result;
+      };
+      return operation && typeof locks?.request === 'function'
+        ? await locks.request(`evudo:write:${key}`, { mode: 'exclusive', signal: controller.signal }, perform)
+        : await perform(); // IDB readwrite transactions serialize even without Web Locks.
     } catch (error) {
-      if (error.name === 'AbortError') {
-        if (signal?.aborted) throw new DOMException('Kayıt iptal edildi.', 'AbortError');
-        throw messageError(acquired ? 'Kayıt güncelliği doğrulanamadı. Taslağınız korunuyor; mevcut görevlerinizi yedekleyin ve diğer sekmeleri kapatıp yeniden deneyin.' : 'Güvenli kayıt kilidi alınamadı. Taslağınız korunuyor; diğer sekmedeki işlemin bitmesini bekleyip yeniden deneyin.');
-      }
+      if (error.name === 'AbortError' && !signal?.aborted) throw messageError('Güvenli kayıt zaman aşımına uğradı. Taslağınız korunuyor; yeniden deneyin.');
       throw error;
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); pending--; }
   }
   return {
-    get supported() { return typeof locks?.request === 'function' && guard.supported; },
+    get supported() { return database.supported; },
     get busy() { return pending > 0; },
-    change: run,
-    async recover() {
-      if (typeof locks?.request !== 'function' || !guard.supported) throw messageError(WRITE_UNAVAILABLE);
-      // Read-only preflight avoids queueing a normal launch behind another
-      // tab's long-held lock. Any journal/mismatch still goes through run().
-      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
-      try {
-        const state = await abortableRead(guard.read(key), controller.signal);
-        const raw = storage().getItem(key);
-        if (!state.pending && (state.head === undefined || state.head === await storageHash(raw))) return parse(raw);
-      } catch { throw recoveryError(); }
-      finally { clearTimeout(timer); }
-      return run(null);
+    get legacyChanged() { return legacyConflict; },
+    change: async (...args) => (await run(...args)).tasks,
+    read: () => run(null),
+    recover: async () => (await run(null)).tasks,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (!channel && typeof window !== 'undefined' && typeof BroadcastChannel === 'function') {
+        channel = new BroadcastChannel(`evudo:tasks:${key}`); channel.onmessage = notify;
+      }
+      return () => listeners.delete(listener);
     }
   };
 }

@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """PR #14 follow-up regressions using native Chromium pointer/keyboard events."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -14,11 +15,11 @@ from browser_interactions import load, edit_task
 def interactions(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
+    def stored():return read_tasks(page,KEY)
     def task(id):return page.locator(f'{".carry-tasks" if id=="past" else ".today"} [data-task-id="{id}"]')
     def activate(n):n.tap() if mobile else n.click();settle_writes(page)
     before=stored()
-    page.evaluate('(key)=>{window.taskWrites=0;const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)taskWrites++;return set.call(this,k,v)}}',KEY)
+    install_probe(page,'taskWrites')
     for id in ['A','past']:
         expect(task(id).locator('button')).to_have_count(1)
         assert task(id).locator('.task-toggle').bounding_box()['height']>=44
@@ -117,7 +118,7 @@ def text_context(browser,url,mobile):
 def lifecycle(browser,url):
     context,page=load(browser,url,mobile=False)
     draft_key='haftalik-gorevler:draft:v1:/haftalik-gorevler/'
-    def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
+    def stored():return read_tasks(page,KEY)
     def hide():
         page.evaluate('''() => {
           Object.defineProperty(document,'hidden',{configurable:true,value:true});
@@ -127,8 +128,7 @@ def lifecycle(browser,url):
           document.dispatchEvent(new Event('visibilitychange'));
         }''')
     before=stored();page.locator('.today .add').click();page.locator('.editor textarea').fill('Ayrılış\n• Taslak')
-    page.evaluate('''(key)=>{window.writes=0;window.nativeSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)writes++;return nativeSet.call(this,k,v);};}''',KEY)
+    install_probe(page,'writes')
     hide();expect(page.locator('.editor')).to_have_count(0)
     assert len(stored())==len(before)+1 and page.evaluate('writes')==1
     new=stored()[-1];assert new['text']=='Ayrılış\n• Taslak'
@@ -141,7 +141,7 @@ def lifecycle(browser,url):
     edit_task(page,page.locator(f'[data-task-id="{new["id"]}"]'))
     page.locator('.task-edit textarea').fill('Kurtarılan\n• Metin')
     snapshot=stored()
-    page.evaluate('''(key)=>{Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return nativeSet.call(this,k,v);};}''',KEY)
+    set_quota(page,True)
     hide();expect(page.locator('.task-edit textarea')).to_have_value('Kurtarılan\n• Metin');assert stored()==snapshot
     page.reload();expect(page.locator('.task-edit textarea')).to_have_value('Kurtarılan\n• Metin')
     assert stored()==snapshot
@@ -152,8 +152,7 @@ def lifecycle(browser,url):
     page.locator('.task-edit textarea').fill('Çakışan taslak')
     changed=[{**t,'text':'Başka sekmede değişen görev'} if t['id']==new['id'] else t for t in snapshot]
     replace_fixture(page,changed)
-    page.evaluate('''({key,tasks})=>{const set=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)throw new Error('quota');return set.call(this,k,v);};}''',{'key':KEY,'tasks':changed})
+    set_quota(page,True)
     page.reload();expect(page.locator('.editor textarea')).to_have_value('Çakışan taslak');assert stored()==changed
     expect(page.locator('#notice')).to_contain_text('Asıl görev değişti')
     hide();assert stored()==changed

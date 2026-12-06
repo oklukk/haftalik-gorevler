@@ -1,3 +1,4 @@
+from browser_smoke import raw_tasks
 """Settings V2: approved geometry, native input, safe operation screens."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -116,7 +117,7 @@ def screens(browser,url):
             page.keyboard.press('Escape');settle_writes(page);page.wait_for_function('document.body.style.position!=="fixed"')
     page.set_viewport_size({'width':390,'height':844});page.reload()
     key='haftalik-gorevler:v1:'+page.evaluate('location.pathname')
-    stored=lambda:page.evaluate('(k)=>localStorage.getItem(k)',key)
+    stored=lambda:raw_tasks(page,key)
     before=stored();page.locator('.settings-button').tap()
     requests=[];page.on('request',lambda r:requests.append(r.url) if r.url.startswith('http') else None)
     with page.expect_download() as event:page.locator('.export-backup').tap()

@@ -1,3 +1,4 @@
+from browser_smoke import raw_tasks
 """Two-row sticky header: native geometry, scrolling, layering and drag limits."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -161,7 +162,7 @@ def forms_layers(browser,url):
 def drag_limits(browser,url):
     context,page=load(browser,url,mobile=True)
     page.locator('.today [data-task-id="C"] .task-toggle').tap();settle_writes(page)
-    raw=page.evaluate('(k)=>localStorage.getItem(k)',KEY)
+    raw=raw_tasks(page,KEY)
     initial=page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')
     client=context.new_cdp_session(page)
     def point(id):
@@ -183,7 +184,7 @@ def drag_limits(browser,url):
             if mode=='touch':client.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});settle_writes(page)
             else:page.mouse.up();settle_writes(page)
             page.wait_for_timeout(80)
-            assert page.evaluate('(k)=>localStorage.getItem(k)',KEY)==raw
+            assert raw_tasks(page,KEY)==raw
             assert page.locator('.today .task').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.taskId)')==initial
             expect(page.locator('h1')).to_have_text('Bu Hafta');expect(page.locator('.task-edit')).to_have_count(0)
     context.close();print('PASS: native touch+mouse 400ms mixed-group drag rejects brand/week header bands, upper autoscroll uses combined bottom, no write/toggle/navigation',flush=True)

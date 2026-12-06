@@ -6,7 +6,7 @@ import { createDraftJournal, draftRecovery } from './drafts.js';
 import { icon } from './icons.js';
 import { setupSettings } from './settings.js';
 import { dateKey, parseDate, weekDays, shortDate, fullDate, weekLabel, shiftWeek, weekTitle } from './dates.js';
-import { storageKey, readTasks, makeTask, normalizeTaskText, withTrailingBulletSpace, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
+import { storageKey, makeTask, normalizeTaskText, withTrailingBulletSpace, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
@@ -52,24 +52,19 @@ const copyAnnouncement = document.createElement('p'); copyAnnouncement.className
 copyAnnouncement.setAttribute('role', 'status'); document.body.append(copyAnnouncement);
 
 function showNotice(message) {
-  notice.textContent = message;
+  if (notice.textContent !== message) notice.textContent = message;
   notice.hidden = false;
-}
-try {
-  tasks = readTasks(localStorage, key);
-} catch {
-  canWrite = false;
-  showNotice('Bu cihazdaki görevler okunamadı. Tarayıcıda yerel depolamaya izin verip sayfayı yeniden açın.');
 }
 let writeError = '';
 if (!taskStore.supported) showNotice(WRITE_UNAVAILABLE);
 async function persist(operation, signal, intent) {
-  if (!canWrite) return false;
   try {
-    await taskStore.change(operation, signal, intent);
-    tasks = readTasks(localStorage, key);
+    tasks = await taskStore.change(operation, signal, intent);
+    canWrite = true;
     sessionOrder.sync(tasks);
-    notice.hidden = true; writeError = '';
+    if (taskStore.legacyChanged) showNotice('Eski uygulama kaydı aktarım sonrasında değişti. Yeni görevleriniz IndexedDB’de korunuyor; eski pencereleri kapatın ve kayıtları ayrı yedekleyip inceleyin.');
+    else notice.hidden = true;
+    writeError = '';
     return true;
   } catch (error) {
     if (error.name === 'AbortError' && signal?.aborted) return null;
@@ -80,17 +75,20 @@ async function persist(operation, signal, intent) {
     return false;
   }
 }
-function syncExternalTasks(render = true) {
+async function syncExternalTasks(render = true) {
+  const wasWritable = canWrite;
   try {
-    const latest = readTasks(localStorage, key);
-    if (JSON.stringify(latest) === JSON.stringify(tasks)) return;
+    const { tasks: latest, legacyChanged } = await taskStore.read();
+    canWrite = true;
+    if (legacyChanged) showNotice('Eski uygulama kaydı aktarım sonrasında değişti. Yeni görevleriniz korunuyor. Eski pencereleri kapatın ve Ayarlar’dan güncel görevlerinizi yedekleyin.');
+    if (wasWritable && JSON.stringify(latest) === JSON.stringify(tasks)) return;
     tasks = latest; sessionOrder.sync(tasks);
     checkpointDraft();
     if (render && header) {
       const y = window.scrollY;
       refreshTasks(true); window.scrollTo({ top: y, behavior: 'instant' });
     }
-  } catch { canWrite = false; showNotice('Bu cihazdaki görevler okunamadı. Hiçbir kayıt değiştirilmedi; yeniden açmadan önce verilerinizi koruyun.'); }
+  } catch (error) { canWrite = false; showNotice(error.userMessage ?? 'Bu cihazdaki görevler okunamadı. Hiçbir kayıt değiştirilmedi; yeniden açmadan önce verilerinizi koruyun.'); }
 }
 window.addEventListener('storage', event => {
   if ((event.key === key || event.key === null) && event.storageArea === localStorage) syncExternalTasks();
@@ -554,6 +552,7 @@ function renderCarryover(preserveEditor = false) {
   carryHost.append(heading, body);
 }
 function refreshTasks(preserveEditor = false) {
+  for (const list of dayLists.values()) { const add = list.parentElement?.querySelector('.add'); if (add) add.disabled = !canWrite; }
   taskDrag?.cancel();
   const focused = preserveEditor && editor && document.activeElement === editor.input ? editor.input : null;
   for (const [date, list] of dayLists) {
@@ -771,7 +770,7 @@ document.addEventListener('keydown', event => {
 }, true);
 document.addEventListener('selectionchange', () => editor?.syncList());
 async function resumePage() {
-  syncExternalTasks();
+  await syncExternalTasks();
   if (orderResetPending) {
     orderResetPending = false; sessionOrder.clear();
     const y = window.scrollY; refreshTasks(true); window.scrollTo({ top: y, behavior: 'instant' });
@@ -799,7 +798,7 @@ taskDrag = setupTaskDrag({
   }
 });
 settings = setupSettings({
-  getTasks: () => readTasks(localStorage, key),
+  getTasks: async () => (await taskStore.read()).tasks,
   commitTasks: async (next, snapshot, valid) => {
     if (!await persist(restoreTasks(next, snapshot, valid))) return false;
     retainedCompleted.clear();
@@ -839,8 +838,8 @@ async function recoverHandoffs() {
   }
 }
 async function initialize() {
-try { await taskStore.recover(); tasks = readTasks(localStorage, key); }
-catch (error) { showNotice(error.userMessage ?? 'Bekleyen kayıt tamamlanamadı. Mevcut görevlerinizi yedekleyebilirsiniz.'); }
+try { const state = await taskStore.read(); tasks = state.tasks; if (state.legacyChanged) showNotice('Eski uygulama kaydı aktarım sonrasında değişti. Yeni görevleriniz IndexedDB’de korunuyor; eski pencereleri kapatın.'); }
+catch (error) { canWrite = false; showNotice(error.userMessage ?? 'Görev deposu açılamadı. Eski görevleriniz korunuyor; yeniden deneyin.'); }
 await recoverHandoffs();
 if (!await handleLegacyLink()) { renderWeek(); scrollDay(visibleToday); }
 // Recovery reuses the existing forms. Conflicts become an unsaved new task,
@@ -881,4 +880,5 @@ if (canWrite) {
 }
 
 }
+taskStore.subscribe(() => syncExternalTasks());
 const initialized = initialize();

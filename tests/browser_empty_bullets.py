@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Native keyboard/touch checks for exiting and saving empty plain-text bullets."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -17,11 +18,8 @@ TEXT='Alışveriş\n• Süt\n• Ekmek\n• '
 def check_empty_bullets(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    page.evaluate('''key=>{
-      window.taskWrites=0;const set=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(k,v){if(k===key)taskWrites++;return set.call(this,k,v);};
-    }''',KEY)
-    def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
+    install_probe(page,'taskWrites')
+    def stored():return read_tasks(page,KEY)
     def activate(selector):
         node=page.locator(selector);node.tap() if mobile else node.click();settle_writes(page)
     def open_form(kind):
@@ -89,7 +87,7 @@ def check_empty_bullets(browser,url,mobile):
 def check_persistence(browser,url,mobile):
     context,page=load(browser,url,mobile=mobile)
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    def stored():return page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)
+    def stored():return read_tasks(page,KEY)
     def activate(selector):
         node=page.locator(selector);node.tap() if mobile else node.click();settle_writes(page)
     def add(text):
@@ -151,7 +149,7 @@ def check_persistence(browser,url,mobile):
     assert next(t for t in stored() if t['id']==legacy['id'])=={**legacy,'text':legacy['text']+' İstanbul'}
     baseline=stored()
     field=edit(task['id']);field.fill(TEXT)
-    page.evaluate('''key=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return set.call(this,k,v);};}''',KEY)
+    set_quota(page,True)
     activate('.edit-save');expect(field).to_have_value(TEXT);assert stored()==baseline
     page.reload();field=page.locator('.task-edit textarea');expect(field).to_have_value(TEXT)
     expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true');activate('.edit-save')
@@ -160,7 +158,7 @@ def check_persistence(browser,url,mobile):
     # Quota failure keeps the exact trailing marker in both visible and recovery
     # drafts. Reload recovers it; saving creates a single task with the same text.
     field=add(TEXT)
-    page.evaluate('''key=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('quota','QuotaExceededError');return set.call(this,k,v);};}''',KEY)
+    set_quota(page,True)
     activate('.edit-save');expect(field).to_have_value(TEXT);assert stored()==baseline
     page.reload();field=page.locator('.editor textarea');expect(field).to_have_value(TEXT)
     expect(page.locator('.edit-list')).to_have_attribute('aria-pressed','true');activate('.edit-save')

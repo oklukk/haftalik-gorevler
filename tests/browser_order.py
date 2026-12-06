@@ -1,3 +1,4 @@
+from browser_smoke import install_probe, read_tasks, set_quota
 """Real Chromium touch/pointer ordering, persistence and compact input checks."""
 from datetime import datetime
 from functools import partial
@@ -22,12 +23,12 @@ def check_order(browser, url):
     seed += [dict(id='past',date='2026-11-09',text='Devreden görev',completed=False),dict(id='friday',date='2026-11-13',text='Başka gün',completed=False)]
     page.add_init_script(f'if(!localStorage.getItem({json.dumps(KEY)}))localStorage.setItem({json.dumps(KEY)},{json.dumps(json.dumps(seed))});')
     page.goto(url);page.evaluate('navigator.serviceWorker.ready');page.wait_for_function('navigator.serviceWorker.controller !== null')
-    def stored(): return page.evaluate(f'JSON.parse(localStorage.getItem({json.dumps(KEY)}))')
+    def stored(): return read_tasks(page,KEY)
     def ids(): return [t['id'] for t in stored()]
     def visible(): return page.locator('.today .daily-tasks .task').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("data-task-id"))')
     def task(id): return page.locator(f'.daily-tasks [data-task-id="{id}"]')
     def writes(): return page.evaluate('orderWrites')
-    page.evaluate('(key)=>{window.orderWrites=0;window.savedSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)orderWrites++;return savedSetItem.call(this,k,v)}}',KEY)
+    install_probe(page,'orderWrites')
     client=context.new_cdp_session(page)
     def point(control, fraction=.5):
         box=control.bounding_box();assert box
@@ -94,10 +95,10 @@ def check_order(browser, url):
     expect(page.locator('.task-sheet')).to_be_visible();page.locator('.task-sheet-close').tap()
     assert stored()==before
     # Failed storage retains the original order, and an error is visible.
-    page.evaluate('() => {Storage.prototype.setItem=function(){throw new DOMException("quota","QuotaExceededError")}}')
+    set_quota(page,True)
     start(task('C'));move(task('E'));end();assert stored()==before
     expect(page.locator('#notice')).to_contain_text('Önceki görev sırası korundu')
-    page.evaluate('(key)=>{Storage.prototype.setItem=function(k,v){if(k===key)orderWrites++;return savedSetItem.call(this,k,v)}}',KEY)
+    set_quota(page,False)
     # Compact add/edit controls are measured at four widths with 16 px text.
     for width in [320,375,390,412]:
         page.set_viewport_size({'width':width,'height':844})

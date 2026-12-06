@@ -1,3 +1,4 @@
+from browser_smoke import read_tasks
 """Published Envudo v20 -> Evudo v21, real consent and cross-brand backups.
 
 The old snapshot and old filenames are intentional historical fixtures.
@@ -124,7 +125,7 @@ def check(browser,url,target,old_brand='envudo'):
     expect(page.locator('.restore-summary')).to_contain_text('Yeni: 0 · Aynı: 5 · Çakışan: 0')
     assert page.evaluate('JSON.stringify(localStorage)')==values
     page.locator('.restore-apply').tap();settle_writes(page)
-    assert page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==SEED
+    assert read_tasks(page,KEY)==SEED
     # User-triggered Web Share metadata is inspected without invoking a real
     # external service or claiming a physical-device share sheet was tested.
     page.evaluate('''()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
@@ -137,7 +138,7 @@ def check(browser,url,target,old_brand='envudo'):
     expect(page).to_have_title('Evudo - Haftalık görevler')
     expect(page.locator('.brand-icon')).to_have_attribute('src','./icons/evudo-logo-v16.svg')
     assert page.locator('.brand-icon').evaluate('(n)=>n.complete && n.naturalHeight===325')
-    assert page.evaluate('(k)=>JSON.parse(localStorage.getItem(k))',KEY)==SEED
+    assert read_tasks(page,KEY)==SEED
     cached=page.evaluate('''async()=>{const keys=await caches.keys(),name=keys.find(k=>k.endsWith(':v25'));
       if(!name||keys.some(k=>k.endsWith(':v24')||k.endsWith(':v23')||k.endsWith(':v20')||k.endsWith(':v21')||k.endsWith(':v22')))return null;
       const r=await(await caches.open(name)).match(new URL('icons/evudo-logo-v16.svg',location.href));return [...new Uint8Array(await r.arrayBuffer())]};''')
