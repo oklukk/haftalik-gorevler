@@ -103,7 +103,7 @@ def screens(browser,url):
     metrics=[]
     for width in WIDTHS:
         for height in [568,667,844]:
-            page.set_viewport_size({'width':width,'height':height});page.reload()
+            page.set_viewport_size({'width':width,'height':height});page.reload();expect(page.locator('.page-header')).to_be_visible()
             m=layout(page);metrics.append({'width':width,'height':height,**m})
             if width==390 and height==844:page.screenshot(path='/tmp/settings-v2-header.png')
             page.locator('.settings-button').tap();menu(page)

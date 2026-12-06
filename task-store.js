@@ -1,4 +1,4 @@
-import { readTasks, saveTasks, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
+import { readTasks, MAX_TASK_TEXT_LENGTH, TASK_TEXT_LIMIT_ERROR } from './storage.js';
 import { moveInGroup } from './task-order.js';
 import { createWriteGuard, storageHash } from './write-guard.js';
 
@@ -18,100 +18,122 @@ function abortableRead(promise, signal) {
   });
 }
 
-// Each synchronous read/change/write runs inside the same origin-scoped Web Lock.
-// No localStorage lease or check-then-write fallback can provide that guarantee.
+const recoveryError = () => messageError('Bekleyen kayıt güvenle tamamlanamadı. Görevleriniz ve taslağınız korunuyor; depolama alanını kontrol edip yeniden deneyin. Mevcut görevlerinizi yedekleyebilirsiniz.');
+const parse = raw => {
+  const tasks = readTasks({ getItem: () => raw }, '');
+  if (new Set(tasks.map(task => task.id)).size !== tasks.length) throw messageError('Görev kimlikleri geçersiz. Hiçbir kayıt değiştirilmedi.');
+  return tasks;
+};
+
+// All writers and recovery share one origin-scoped lock. A prepared journal
+// commits to an already authorized result, never to a replayed toggle/delete.
 export function createTaskStore({ storage, key, locks, guard = createWriteGuard(), timeout = 5000 }) {
   let pending = 0;
+  async function observe(hashes, signal) {
+    let raw, hash;
+    for (;;) {
+      signal.throwIfAborted();
+      const latest = storage().getItem(key);
+      if (hash === undefined || latest !== raw) { raw = latest; hash = await storageHash(raw); }
+      if (hashes.includes(hash)) return { raw, hash };
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  }
+  async function recover(record, head, signal) {
+    if (!record || record.version !== 1 || record.status !== 'prepared' ||
+        typeof record.id !== 'string' || !record.id ||
+        !/^[a-f0-9]{64}$/.test(record.before) || !/^[a-f0-9]{64}$/.test(record.after) ||
+        typeof record.data !== 'string' || (record.token !== undefined && typeof record.token !== 'string') ||
+        head !== record.before || await storageHash(record.data) !== record.after) throw recoveryError();
+    parse(record.data);
+    await observe([record.before, record.after], signal);
+    signal.throwIfAborted();
+    // Even an AFTER read might be an old cached value (ABA). Materialize the
+    // exact authorized snapshot; repeated recovery is logically idempotent.
+    storage().setItem(key, record.data);
+    await guard.finalize(key, record.id);
+  }
+  async function run(operation, signal, intent) {
+    if (typeof locks?.request !== 'function' || !guard.supported) throw messageError(WRITE_UNAVAILABLE);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeout);
+    pending++;
+    let acquired = false;
+    try {
+      return await locks.request(`evudo:write:${key}`, { mode: 'exclusive', signal: controller.signal }, async () => {
+        acquired = true;
+        let state;
+        try { state = await abortableRead(guard.read(key), controller.signal); }
+        catch (error) { if (controller.signal.aborted) throw error; throw messageError(WRITE_UNAVAILABLE); }
+        if (state.pending) {
+          try { await recover(state.pending, state.head, controller.signal); }
+          catch (error) { if (controller.signal.aborted) throw error; throw recoveryError(); }
+          state = { head: state.pending.after };
+        }
+        const currentView = state.head === undefined
+          ? { raw: storage().getItem(key) } : await observe([state.head], controller.signal);
+        const current = parse(currentView.raw);
+        if (!operation) return current;
+        if (intent?.recover && await guard.has(intent.token)) {
+          if (JSON.stringify(operation(current)) === JSON.stringify(current)) { intent.stored(); return current; }
+          throw messageError('Bu kapanış kaydının sonucu daha önce işlendi veya kesinleştirilemedi. Taslağı gözden geçirip Kaydet ya da İptal seçeneğini kullanın.');
+        }
+        const next = operation(current);
+        const known = new Map(current.map(task => [task.id, task]));
+        for (const task of next) if (known.get(task.id)?.text !== task.text) textValid(task.text);
+        const changed = JSON.stringify(next) !== JSON.stringify(current);
+        if (!changed && !intent) return current;
+        const data = changed ? JSON.stringify(next) : currentView.raw;
+        const record = { version: 1, id: crypto.randomUUID(), status: 'prepared',
+          before: state.head ?? await storageHash(currentView.raw), after: await storageHash(data), data,
+          ...(intent?.token ? { token: intent.token } : {}) };
+        controller.signal.throwIfAborted(); operation.check?.();
+        try { await guard.prepare(key, record); }
+        catch { throw messageError('Güvenli kayıt bilgisi tamamlanamadı. Görevler değiştirilmedi. Mevcut görevlerinizi yedekleyin ve taslağınızı kopyalayın.'); }
+        // Until setItem succeeds this live owner knows no task write occurred;
+        // it may atomically discard its own preparation on quota/cancellation.
+        try {
+          controller.signal.throwIfAborted(); operation.check?.();
+          if (changed) storage().setItem(key, data);
+        } catch (error) {
+          try { await guard.cancel(key, record.id); }
+          catch { throw recoveryError(); }
+          throw error;
+        }
+        // After task write: NEVER roll back. If finalization fails/crashes, the
+        // prepared snapshot survives for the next same-lock recovery attempt.
+        try { await guard.finalize(key, record.id); }
+        catch { throw recoveryError(); }
+        intent?.stored();
+        return next;
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        if (signal?.aborted) throw new DOMException('Kayıt iptal edildi.', 'AbortError');
+        throw messageError(acquired ? 'Kayıt güncelliği doğrulanamadı. Taslağınız korunuyor; mevcut görevlerinizi yedekleyin ve diğer sekmeleri kapatıp yeniden deneyin.' : 'Güvenli kayıt kilidi alınamadı. Taslağınız korunuyor; diğer sekmedeki işlemin bitmesini bekleyip yeniden deneyin.');
+      }
+      throw error;
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); pending--; }
+  }
   return {
     get supported() { return typeof locks?.request === 'function' && guard.supported; },
     get busy() { return pending > 0; },
-    async change(operation, signal, intent) {
+    change: run,
+    async recover() {
       if (typeof locks?.request !== 'function' || !guard.supported) throw messageError(WRITE_UNAVAILABLE);
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      if (signal?.aborted) controller.abort();
-      signal?.addEventListener('abort', abort, { once: true });
-      const timer = setTimeout(() => controller.abort(), timeout);
-      pending++;
-      let acquired = false;
+      // Read-only preflight avoids queueing a normal launch behind another
+      // tab's long-held lock. Any journal/mismatch still goes through run().
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout);
       try {
-        return await locks.request(`evudo:write:${key}`, { mode: 'exclusive', signal: controller.signal }, async () => {
-          acquired = true;
-          let expected;
-          try { expected = await abortableRead(guard.get(key), controller.signal); }
-          catch (error) { if (controller.signal.aborted) throw error; throw messageError(WRITE_UNAVAILABLE); }
-          let raw = storage().getItem(key);
-          let currentHash = await storageHash(raw);
-          // A close can stop after preparing the head but before task.setItem.
-          // Finish only if the complete replay result matches that durable head;
-          // a later delete/edit changes it and cannot be silently resurrected.
-          if (intent?.recover && expected !== undefined && currentHash !== expected) {
-            const previous = readTasks({ getItem: () => raw }, key);
-            if (new Set(previous.map(task => task.id)).size !== previous.length) throw messageError('Görev kimlikleri geçersiz.');
-            const replay = operation(previous);
-            if (await storageHash(JSON.stringify(replay)) === expected) {
-              await guard.put(key, expected, intent.token);
-              controller.signal.throwIfAborted();
-              saveTasks(storage(), key, replay);
-              intent.stored(); return replay;
-            }
-          }
-          // IndexedDB transaction completion orders this head across renderers.
-          // Wait for the corresponding localStorage cache update; never guess
-          // that a stale value became current merely because the lock is held.
-          while (expected !== undefined && currentHash !== expected) {
-            controller.signal.throwIfAborted();
-            await new Promise(resolve => setTimeout(resolve, 10));
-            const latest = storage().getItem(key);
-            if (latest !== raw) { raw = latest; currentHash = await storageHash(raw); }
-          }
-          controller.signal.throwIfAborted();
-          const current = readTasks({ getItem: () => raw }, key);
-          if (new Set(current.map(task => task.id)).size !== current.length) throw messageError('Görev kimlikleri geçersiz. Hiçbir kayıt değiştirilmedi.');
-          const next = operation(current);
-          // Legacy long records remain intact; only new/changed text is bounded.
-          const known = new Map(current.map(task => [task.id, task]));
-          for (const task of next) if (known.get(task.id)?.text !== task.text) textValid(task.text);
-          const changed = JSON.stringify(next) !== JSON.stringify(current);
-          const before = expected ?? currentHash;
-          const hash = changed ? await storageHash(JSON.stringify(next)) : before;
-          controller.signal.throwIfAborted();
-          // Prepare the durable head before the task write. If this fails, no
-          // task changes. A crash in the gap fails closed on the next writer.
-          if (expected !== hash) {
-            try { await guard.put(key, hash); }
-            catch { throw messageError('Güvenli kayıt bilgisi tamamlanamadı. Görevler değiştirilmedi. Mevcut görevlerinizi yedekleyin ve taslağınızı kopyalayın.'); }
-          }
-          let consumed, written = false;
-          try {
-            // A close handoff can appear while the metadata write is pending.
-            // Check immediately before the synchronous task write as well.
-            if (intent?.active()) {
-              if (await guard.has(intent.token)) throw messageError('Bu kapanış kaydının sonucu daha önce işlendi veya kesinleştirilemedi. Taslağı gözden geçirip Kaydet ya da İptal seçeneğini kullanın.');
-              consumed = intent.token;
-              await guard.put(key, hash, consumed);
-            }
-            controller.signal.throwIfAborted();
-            operation.check?.();
-            if (changed) { saveTasks(storage(), key, next); written = true; }
-            intent?.stored();
-          } catch (error) {
-            // localStorage.setItem is atomic; quota/cancel keeps the old value.
-            // Restore its head before another cooperating writer can proceed.
-            try {
-              if (written) { if (raw === null) storage().removeItem(key); else storage().setItem(key, raw); }
-              await guard.put(key, before, consumed, true);
-            }
-            catch { throw messageError('Kayıt güvenliği doğrulanamadı. Görev verileri korunuyor; mevcut görevlerinizi yedekleyin ve taslağınızı kopyalayın.'); }
-            throw error;
-          }
-          return next;
-        });
-      } catch (error) {
-        if (signal?.aborted) throw new DOMException('Kayıt iptal edildi.', 'AbortError');
-        if (error.name === 'AbortError') throw messageError(acquired ? 'Kayıt güncelliği doğrulanamadı. Taslağınız korunuyor; mevcut görevlerinizi yedekleyin ve diğer sekmeleri kapatıp yeniden deneyin.' : 'Güvenli kayıt kilidi alınamadı. Taslağınız korunuyor; diğer sekmedeki işlemin bitmesini bekleyip yeniden deneyin.');
-        throw error;
-      } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); pending--; }
+        const state = await abortableRead(guard.read(key), controller.signal);
+        const raw = storage().getItem(key);
+        if (!state.pending && (state.head === undefined || state.head === await storageHash(raw))) return parse(raw);
+      } catch { throw recoveryError(); }
+      finally { clearTimeout(timer); }
+      return run(null);
     }
   };
 }

@@ -1,3 +1,4 @@
+import { memoryGuard } from './guard-fixture.js';
 // These tests exercise the real app handlers in a minimal DOM double.
 // They do not replace real Safari/Chrome layout, keyboard or offline browser QA.
 import test from 'node:test';
@@ -70,7 +71,7 @@ async function boot(values=new Map(), hash='', navigator={}) {
   const temporary=new Map();
   const sessionStorage={getItem:k=>temporary.get(k)??null,setItem:(k,v)=>temporary.set(k,v),removeItem:k=>temporary.delete(k)};
   navigator={locks:{async request(name,options,run){return run();}},...navigator};
-  let head;const receipts=new Map();const guard={supported:true,async get(){return head;},async has(token){return receipts.get(token);},async put(key,hash,token,drop){head=hash;if(token){if(drop)receipts.delete(token);else receipts.set(token,true);}}};
+  const guard=memoryGuard();
   const sandbox={...transactions,createTaskStore:options=>transactions.createTaskStore({...options,guard}),AbortController,createDraftJournal,draftRecovery,sessionStorage,setupBulletList,setupTaskDrag:()=>({cancel(){}}),setupSettings:()=>({isOpen:()=>false}),...dates,weekDays:(date=new Clock())=>dates.weekDays(date),weekTitle:(date,today=new Clock())=>dates.weekTitle(date,today),...storage,...icons,...ordering,document,clearTimeout(){},setTimeout:fn=>timers.push(fn),location,history,localStorage,URL,crypto,Date:Clock,Intl,CSS:{escape:value=>value},navigator,requestAnimationFrame:fn=>frames.push(fn),setInterval(fn){listeners.tick=fn;},window:{scrollY:80,innerHeight:844,scrollTo(value){this.scrollY=value.top;document.scrollCalls=(document.scrollCalls??0)+1;},addEventListener(name,fn){listeners[name]=fn;}}};
   const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*;\n/gm,'')

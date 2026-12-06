@@ -72,7 +72,7 @@ async function persist(operation, signal, intent) {
     notice.hidden = true; writeError = '';
     return true;
   } catch (error) {
-    if (signal?.aborted) return false;
+    if (error.name === 'AbortError' && signal?.aborted) return null;
     writeError = error.userMessage ?? 'Görev kaydedilemedi. Cihazın boş alanını ve tarayıcının depolama iznini kontrol edip yeniden deneyin.';
     showNotice(writeError);
     // Surface the latest records without losing a conflicting open form.
@@ -278,7 +278,7 @@ function formFinisher(input, cancel, save, error, write, done) {
   return (discard = false) => {
     if (finished) return Promise.resolve(true);
     if (pending) {
-      if (discard && clearDraft()) { cancelRequested = true; controller.abort(); }
+      if (discard) { cancelRequested = true; controller.abort(); }
       return pending;
     }
     if (!discard && draftNeedsReview()) return Promise.resolve(false);
@@ -306,7 +306,10 @@ function formFinisher(input, cancel, save, error, write, done) {
     pending = (async () => {
       try {
         const saved = await write(controller.signal, intent);
-        if (cancelRequested) { finished = true; done(); return true; }
+        if (cancelRequested && (saved === null || saved === true)) {
+          if (!clearDraft()) return false;
+          finished = true; done(); return true;
+        }
         if (!saved) { error.textContent ||= writeError; return false; }
         clearDraft(); finished = true; done(); return true;
       } finally {
@@ -671,10 +674,12 @@ function renderWeek() {
   measureHeader();
 }
 function measureHeader() {
+  if (!header) return;
   document.documentElement.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`);
   scheduleVisibility();
 }
 function scheduleVisibility() {
+  if (!header || !todayButton) return;
   if (framePending) return;
   framePending = true;
   requestAnimationFrame(() => {
@@ -834,6 +839,8 @@ async function recoverHandoffs() {
   }
 }
 async function initialize() {
+try { await taskStore.recover(); tasks = readTasks(localStorage, key); }
+catch (error) { showNotice(error.userMessage ?? 'Bekleyen kayıt tamamlanamadı. Mevcut görevlerinizi yedekleyebilirsiniz.'); }
 await recoverHandoffs();
 if (!await handleLegacyLink()) { renderWeek(); scrollDay(visibleToday); }
 // Recovery reuses the existing forms. Conflicts become an unsaved new task,

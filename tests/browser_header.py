@@ -56,7 +56,7 @@ def layout_scrolling(browser,url):
     for width in WIDTHS:
         for height in [568,667,844]:
             page.set_viewport_size({'width':width,'height':height});page.reload()
-            page.wait_for_function('document.querySelector(".today").getBoundingClientRect().top >= document.querySelector(".page-header").getBoundingClientRect().bottom')
+            page.wait_for_function('document.querySelector(".today") && document.querySelector(".page-header") && document.querySelector(".today").getBoundingClientRect().top >= document.querySelector(".page-header").getBoundingClientRect().bottom')
             expect(page.locator('.today-button')).to_be_hidden()
             initial=check_metrics(page)
             assert initial['header']['height']==108

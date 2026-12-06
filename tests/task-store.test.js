@@ -1,3 +1,4 @@
+import { memoryGuard } from './guard-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTaskStore, addTask, completeTask, editTaskText, moveTaskDate, deleteTask, reorderTasks, restoreTasks } from '../task-store.js';
@@ -29,7 +30,7 @@ const task = (id, text = id, date = '2026-11-12') => ({ id, date, text, complete
 function fixture(tasks = [], locks = lockManager(), timeout = 1000) {
   const key = storageKey('/haftalik/'); let raw = JSON.stringify(tasks), writes = 0;
   const storage = { getItem: () => raw, setItem(k, v) { assert.equal(k, key); raw = v; writes++; } };
-  let head; const receipts=new Map(); const guard = { supported: true, async get() { return head; }, async has(token){return receipts.get(token);}, async put(key,hash,token,drop){head=hash;if(token){if(drop)receipts.delete(token);else receipts.set(token,true);}} };
+  const guard = memoryGuard();
   const options = { storage: () => storage, key, locks, guard, timeout };
   return { guard, a: createTaskStore(options), b: createTaskStore(options), storage, get raw() { return raw; }, get tasks() { return JSON.parse(raw); }, get writes() { return writes; }, corrupt(value) { raw = value; } };
 }
@@ -128,7 +129,7 @@ test('Başka renderer eski localStorage döndürürse kalıcı hash ile uyuşana
 test('Güncellik metaverisi yok/başarısız/uyuşmazsa güvensiz task yazımı yoktur',async()=>{
  const f=fixture([task('A')]);f.guard.get=async()=>{throw new Error('denied');};
  await assert.rejects(f.a.change(addTask(task('B'))),/Güvenli kayıt/);assert.equal(f.writes,0);
- const g=fixture([task('A')]);g.guard.put=async()=>{throw new Error('metadata quota');};
+ const g=fixture([task('A')]);g.guard.prepare=async()=>{throw new Error('metadata quota');};
  await assert.rejects(g.a.change(addTask(task('B'))),/Görevler değiştirilmedi/);assert.equal(g.writes,0);
  const h=fixture([task('A')],lockManager(),30);h.guard.get=async()=> 'not-the-current-hash';
  await assert.rejects(h.a.change(addTask(task('B'))),/güncelliği/);assert.equal(h.writes,0);
@@ -150,7 +151,8 @@ test('Kapanış teslimi bir kez yazılır; aynı makbuz silinen görevi otomatik
 test('Başlıktan sonra duran kapanış yalnız tam sonucun özeti eşleşirse tamamlanır',async()=>{
  const f=fixture([task('A')]),value=task('closing');
  const {storageHash}=await import('../write-guard.js');
- await f.guard.put(storageKey('/haftalik/'),await storageHash(JSON.stringify([...f.tasks,value])));
+ const after=JSON.stringify([...f.tasks,value]);
+ await f.guard.prepare(storageKey('/haftalik/'),{version:1,id:'prepared',status:'prepared',before:await storageHash(f.raw),after:await storageHash(after),data:after,token:'prepared-close'});
  let cleared=false;
  await f.a.change(addTask(value),undefined,{token:'prepared-close',recover:true,active:()=>true,stored:()=>cleared=true});
  assert(cleared);assert.equal(f.writes,1);assert.deepEqual(f.tasks.map(t=>t.id),['A','closing']);
@@ -161,8 +163,80 @@ test('Başlıktan sonra duran kapanış yalnız tam sonucun özeti eşleşirse t
 
 test('Geri yükleme metaveri hazırlığında kapatılırsa son eşzamanlı kontrolde iptal edilir',async()=>{
  const f=fixture([task('A')]);let valid=true;
- const put=f.guard.put;f.guard.put=async(...args)=>{await put(...args);valid=false;};
+ const prepare=f.guard.prepare.bind(f.guard);f.guard.prepare=async(...args)=>{await prepare(...args);valid=false;};
  await assert.rejects(f.a.change(restoreTasks([task('import')],f.raw,()=>valid)),/iptal/);
  assert.equal(f.writes,0);assert.deepEqual(f.tasks,[task('A')]);
  await f.b.change(addTask(task('B')));assert.deepEqual(f.tasks,[task('A'),task('B')]);
+});
+
+const interruptionPoints = ['before-journal','after-journal','before-task','after-task','before-final-head','receipt-transaction','before-journal-cleanup','during-recovery'];
+const operations = {
+ add: tasks => addTask(task('new')),
+ edit: tasks => editTaskText(tasks[0],'Yeni metin'),
+ complete: tasks => completeTask('A',true),
+ reactivate: tasks => completeTask('B',false),
+ delete: tasks => deleteTask(tasks[0]),
+ move: tasks => moveTaskDate(tasks[0],'2026-11-13'),
+ reorder: tasks => reorderTasks(tasks,tasks,'C','A',false),
+ merge: tasks => restoreTasks([...tasks,task('import')],JSON.stringify(tasks)),
+ replace: tasks => restoreTasks([task('replacement')],JSON.stringify(tasks)),
+ autosave: tasks => addTask(task('draft','Taslak\n• Süt\n• '))
+};
+for (const [name, make] of Object.entries(operations)) for (const point of interruptionPoints) {
+ test(`İşlem kurtarma ${name} / ${point}: tek mantıksal sonuç, temiz günlük, yeni yazma mümkün`,async()=>{
+  const initial=[task('A'),{...task('B'),completed:true},task('C')], f=fixture(initial);
+  const op=make(initial),expected=op(initial),prepare=f.guard.prepare.bind(f.guard),finish=f.guard.finalize.bind(f.guard),cancel=f.guard.cancel.bind(f.guard);
+  const token='handoff-'+name;
+  if(point==='before-journal')f.guard.prepare=async()=>{throw Error('cut');};
+  else if(point==='after-journal')f.guard.prepare=async(...args)=>{await prepare(...args);throw Error('cut');};
+  else if(point==='before-task'){
+   const set=f.storage.setItem;f.storage.setItem=()=>{throw Error('closed');};f.guard.cancel=async()=>{throw Error('closed');};
+   f.storage.restore=()=>f.storage.setItem=set;
+  }else f.guard.finalize=async()=>{throw Error('cut before atomic head/receipt/delete');};
+  await assert.rejects(f.a.change(op,undefined,{token,active:()=>true,stored(){}}));
+  f.guard.prepare=prepare;f.guard.finalize=finish;f.guard.cancel=cancel;f.storage.restore?.();
+  if(point==='during-recovery'){
+   f.guard.finalize=async()=>{throw Error('second interruption');};
+   await assert.rejects(f.a.recover());assert((await f.guard.read('')).pending);f.guard.finalize=finish;
+  }
+  await Promise.all([f.a.recover(),f.b.recover()]);
+  assert.deepEqual(f.tasks,point==='before-journal'?initial:expected);
+  assert.equal((await f.guard.read('')).pending,undefined);
+  assert.equal(await f.guard.has(token),point==='before-journal'?undefined:true);
+  const stable=f.raw,writes=f.writes;await f.a.recover();assert.equal(f.raw,stable);assert.equal(f.writes,writes);
+  await f.b.change(addTask(task('later')));assert.equal(f.tasks.at(-1).id,'later');
+ });
+}
+test('Final head/makbuz/temizlik sonrası yanıt kaybı işlemi yeniden uygulamaz',async()=>{
+ const f=fixture([task('A')]),finish=f.guard.finalize.bind(f.guard);
+ f.guard.finalize=async(...args)=>{await finish(...args);throw Error('response lost');};
+ await assert.rejects(f.a.change(deleteTask(f.tasks[0]),undefined,{token:'delete',stored(){}}));
+ f.guard.finalize=finish;await f.b.recover();assert.deepEqual(f.tasks,[]);assert.equal(f.writes,1);
+ assert.equal((await f.guard.read('')).pending,undefined);assert.equal(await f.guard.has('delete'),true);
+});
+test('Eski AFTER/BEFORE önbelleği günlüğü geri almaz; ABA görünümünde sonuç gerçekten yazılır',async()=>{
+ const f=fixture([task('A')]),before=f.raw,after=JSON.stringify([{...task('A'),completed:true}]);
+ const {storageHash}=await import('../write-guard.js');
+ await f.guard.prepare('',{version:1,id:'aba',status:'prepared',before:await storageHash(before),after:await storageHash(after),data:after});
+ f.storage.getItem=()=>after; // cached AFTER while real storage is still BEFORE
+ await f.a.recover();assert.equal(f.raw,after);assert.equal(f.writes,1);
+ f.storage.getItem=()=>f.raw;await f.b.change(addTask(task('B')));assert.equal(f.tasks[0].completed,true);
+});
+test('Bozuk günlük, bilinmeyen veri ve kalıcı güncellik farkı kör sıfırlanmaz/yazılmaz',async()=>{
+ const {storageHash}=await import('../write-guard.js');
+ for(const invalid of ['payload','status','head','unknown']){
+  const f=fixture([task('A')],lockManager(),25),before=f.raw,after=JSON.stringify([task('B')]);
+  const record={version:1,id:'bad',status:'prepared',before:await storageHash(before),after:await storageHash(after),data:after};
+  if(invalid==='payload')record.data='[]';if(invalid==='status')record.status='unexpected';
+  await f.guard.prepare('',record);if(invalid==='head')await f.guard.put('','different');if(invalid==='unknown')f.corrupt(JSON.stringify([task('foreign')]));
+  const raw=f.raw;await assert.rejects(f.a.recover());assert.equal(f.raw,raw);assert.equal(f.writes,0);assert((await f.guard.read('')).pending);
+ }
+});
+test('Kota iptali günlüğü temizler; final IDB hatası ise sonraki kurtarmaya bırakır',async()=>{
+ const f=fixture([task('A')]),set=f.storage.setItem,finish=f.guard.finalize.bind(f.guard);
+ f.storage.setItem=()=>{throw Error('quota');};await assert.rejects(f.a.change(addTask(task('B'))),/quota/);
+ assert.equal((await f.guard.read('')).pending,undefined);f.storage.setItem=set;
+ f.guard.finalize=async()=>{throw Error('IDB quota');};await assert.rejects(f.a.change(addTask(task('B'))),/Bekleyen kayıt/);
+ assert((await f.guard.read('')).pending);f.guard.finalize=finish;await f.b.recover();await f.b.change(addTask(task('C')));
+ assert.deepEqual(f.tasks.map(t=>t.id),['A','B','C']);assert.equal((await f.guard.read('')).pending,undefined);
 });
